@@ -23,6 +23,7 @@ import { toast } from "sonner";
 import { timersTotalSeconds } from "@/lib/drills";
 import { EXPERIENCE_LEVELS } from "@/lib/gamification";
 import { categoryLabel } from "@/lib/labels";
+import { useThumbnailUrls } from "@/hooks/useThumbnailUrls";
 import { uploadThumbnail } from "@/lib/thumbnails";
 import { cn } from "@/lib/utils";
 
@@ -60,6 +61,7 @@ const AdminTrainingForm = () => {
   const [videoType, setVideoType] = useState<VideoType>("youtube");
   const [videoUrl, setVideoUrl] = useState("");
   const [thumbnailUrl, setThumbnailUrl] = useState<string | null>(null);
+  const thumbnailPreview = useThumbnailUrls([thumbnailUrl])[thumbnailUrl ?? ""];
   const [introVideoType, setIntroVideoType] = useState<VideoType>("upload");
   const [introVideoUrl, setIntroVideoUrl] = useState("");
   const [equipment, setEquipment] = useState("");
@@ -480,8 +482,8 @@ const AdminTrainingForm = () => {
                   disabled={uploading}
                 />
               </label>
-              {thumbnailUrl && videoType === "image" && (
-                <img src={thumbnailUrl} alt="" className="aspect-video w-full rounded-xl object-cover" />
+              {thumbnailPreview && videoType === "image" && (
+                <img src={thumbnailPreview} alt="" className="aspect-video w-full rounded-xl object-cover" />
               )}
               {videoUrl && (
                 <p className="break-all text-xs text-muted-foreground">URL: {videoUrl}</p>

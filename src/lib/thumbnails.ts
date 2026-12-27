@@ -1,6 +1,6 @@
 import { supabase } from "@/integrations/supabase/client";
 
-const BUCKET = "training-thumbnails";
+export const THUMBNAILS_BUCKET = "training-thumbnails";
 const WIDTH = 480;
 
 /** Reduz uma foto grande para uma versão leve, própria para listas. */
@@ -17,14 +17,14 @@ async function shrink(source: Blob): Promise<Blob> {
   );
 }
 
-/** Cria e guarda a miniatura; devolve o endereço público. */
+/** Cria e guarda a miniatura; devolve o caminho a guardar em `trainings.thumbnail_url`. */
 export async function uploadThumbnail(source: Blob): Promise<string> {
   const path = `${crypto.randomUUID()}.jpg`;
   const { error } = await supabase.storage
-    .from(BUCKET)
+    .from(THUMBNAILS_BUCKET)
     .upload(path, await shrink(source), { contentType: "image/jpeg", cacheControl: "31536000" });
   if (error) throw error;
-  return supabase.storage.from(BUCKET).getPublicUrl(path).data.publicUrl;
+  return path;
 }
 
 /** Cria a miniatura a partir da capa que o treino já tem no armazenamento privado. */

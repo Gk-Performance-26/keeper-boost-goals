@@ -4,6 +4,8 @@ import { CategoryIcon } from "./CategoryIcon";
 import { cn } from "@/lib/utils";
 import { categoryLabel } from "@/lib/labels";
 import type { CatalogTraining } from "@/lib/catalog";
+import { useThumbnailUrls } from "@/hooks/useThumbnailUrls";
+import { useTrainingCatalog } from "@/hooks/useTrainingCatalog";
 import { useTranslatedText } from "@/hooks/useTranslatedTexts";
 import { useLanguage } from "@/contexts/LanguageContext";
 
@@ -18,6 +20,9 @@ export function TrainingCard({ training, done }: Props) {
   const title = useTranslatedText(training.title);
   const { locked } = training;
   const color = training.category_color_token || "primary";
+  // Todas as fotos da lista vêm num só pedido, partilhado por todos os cartões.
+  const { data: catalog } = useTrainingCatalog();
+  const photo = useThumbnailUrls((catalog ?? []).map((tr) => tr.thumbnail_url))[training.thumbnail_url ?? ""];
 
   return (
     <Link
@@ -34,9 +39,9 @@ export function TrainingCard({ training, done }: Props) {
           className="relative flex h-20 w-20 flex-shrink-0 items-center justify-center overflow-hidden rounded-xl"
           style={{ backgroundColor: `hsl(var(--${color}) / 0.18)`, color: `hsl(var(--${color}))` }}
         >
-          {training.thumbnail_url ? (
+          {photo ? (
             <img
-              src={training.thumbnail_url}
+              src={photo}
               alt=""
               loading="lazy"
               decoding="async"

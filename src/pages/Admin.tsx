@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { useIsAdmin, useAdminCount } from "@/hooks/useIsAdmin";
+import { useThumbnailUrls } from "@/hooks/useThumbnailUrls";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -35,6 +36,7 @@ const Admin = () => {
       return data ?? [];
     },
   });
+  const photos = useThumbnailUrls((trainings ?? []).map((tr) => tr.thumbnail_url));
 
   if (!user) return <Navigate to="/auth" replace />;
   if (isLoading || countLoading) {
@@ -131,8 +133,8 @@ const Admin = () => {
     <Card key={tr.id} className="gradient-card border-border/60">
       <CardContent className="flex items-start gap-3 p-3">
         <div className="grid h-12 w-12 flex-shrink-0 place-items-center overflow-hidden rounded-xl bg-muted/40">
-          {tr.thumbnail_url ? (
-            <img src={tr.thumbnail_url} alt="" loading="lazy" className="h-full w-full object-cover" />
+          {photos[tr.thumbnail_url] ? (
+            <img src={photos[tr.thumbnail_url]} alt="" loading="lazy" className="h-full w-full object-cover" />
           ) : (
             <Video className="h-5 w-5 text-muted-foreground" />
           )}
