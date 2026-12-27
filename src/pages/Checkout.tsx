@@ -3,7 +3,7 @@ import { Loader2 } from "lucide-react";
 import { initializePaddle, getPaddlePriceId } from "@/lib/paddle";
 import { PaymentTestModeBanner } from "@/components/PaymentTestModeBanner";
 import { supabase } from "@/integrations/supabase/client";
-import { toast } from "sonner";
+import { useLanguage } from "@/contexts/LanguageContext";
 
 /**
  * Public checkout entry point. Used when the iOS app opens the web checkout
@@ -12,6 +12,7 @@ import { toast } from "sonner";
  * for linking payments.
  */
 const Checkout = () => {
+  const { t } = useLanguage();
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -20,8 +21,9 @@ const Checkout = () => {
     const urlUid = params.get("uid");
     const urlEmail = params.get("email") || undefined;
 
+    if (params.get("success")) return;
     if (!priceKey) {
-      setError("Parâmetros de checkout em falta.");
+      setError("checkout.missing");
       return;
     }
 
@@ -41,7 +43,7 @@ const Checkout = () => {
 
         if (session) {
           if (urlUid && urlUid !== session.user.id) {
-            setError("Sessão não corresponde ao utilizador do checkout.");
+            setError("checkout.wrongUser");
             return;
           }
           userId = session.user.id;
@@ -53,7 +55,7 @@ const Checkout = () => {
           // signed-in native session.
           userId = urlUid;
         } else {
-          setError("Sessão necessária para abrir o checkout.");
+          setError("checkout.needLogin");
           return;
         }
 
@@ -71,8 +73,8 @@ const Checkout = () => {
           },
         });
       } catch (e: any) {
-        setError(e.message ?? "Erro ao abrir o checkout.");
-        toast.error(e.message ?? "Erro ao abrir o checkout.");
+        console.error("Checkout failed", e);
+        setError("auth.somethingWrong");
       }
     })();
   }, []);
@@ -85,20 +87,20 @@ const Checkout = () => {
       <div className="flex min-h-screen flex-col items-center justify-center gap-3 px-6 text-center">
         {success ? (
           <>
-            <h1 className="font-display text-2xl">Subscrição ativada!</h1>
+            <h1 className="font-display text-2xl">{t("checkout.success")}</h1>
             <p className="text-sm text-muted-foreground">
-              Pode voltar à aplicação. A sua subscrição estará disponível em instantes.
+              {t("checkout.successDesc")}
             </p>
           </>
         ) : error ? (
           <>
-            <h1 className="font-display text-xl text-destructive">Não foi possível abrir o checkout</h1>
-            <p className="text-sm text-muted-foreground">{error}</p>
+            <h1 className="font-display text-xl text-destructive">{t("checkout.failed")}</h1>
+            <p className="text-sm text-muted-foreground">{t(error)}</p>
           </>
         ) : (
           <>
             <Loader2 className="h-8 w-8 animate-spin text-primary" />
-            <p className="text-sm text-muted-foreground">A abrir o checkout seguro…</p>
+            <p className="text-sm text-muted-foreground">{t("checkout.opening")}</p>
           </>
         )}
       </div>

@@ -6,27 +6,30 @@ import { useLanguage } from "@/contexts/LanguageContext";
 import { useInvalidateProfile } from "@/hooks/useProfile";
 import { supabase } from "@/integrations/supabase/client";
 import { BIO_MAX_LENGTH, bioLength, limitBio } from "@/lib/profileBio";
+import { cleanName, isValidName, NAME_MAX_LENGTH } from "@/lib/profileName";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 
-type Props = { open: boolean; onOpenChange: (open: boolean) => void; avatarUrl: string | null; bio: string; initial: string };
+type Props = { open: boolean; onOpenChange: (open: boolean) => void; name: string | null; avatarUrl: string | null; bio: string; initial: string };
 
-export function ProfileDetailsDialog({ open, onOpenChange, avatarUrl, bio, initial }: Props) {
+export function ProfileDetailsDialog({ open, onOpenChange, name, avatarUrl, bio, initial }: Props) {
   const { user } = useAuth();
   const { t } = useLanguage();
   const invalidateProfile = useInvalidateProfile();
   const fileInput = useRef<HTMLInputElement>(null);
+  const [draftName, setDraftName] = useState(name ?? "");
   const [draft, setDraft] = useState(bio);
   const [photo, setPhoto] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    if (open) { setDraft(bio); setPhoto(null); }
-  }, [open, bio]);
+    if (open) { setDraftName(name ?? ""); setDraft(bio); setPhoto(null); }
+  }, [open, name, bio]);
   useEffect(() => {
     if (!photo) { setPreview(null); return; }
     const url = URL.createObjectURL(photo);
@@ -45,6 +48,10 @@ export function ProfileDetailsDialog({ open, onOpenChange, avatarUrl, bio, initi
 
   const save = async () => {
     if (!user || saving || bioLength(draft) > BIO_MAX_LENGTH) return;
+    if (!isValidName(draftName)) {
+      toast.error(t("profile.nameInvalid"));
+      return;
+    }
     setSaving(true);
     let uploadedPath: string | null = null;
     try {
@@ -70,7 +77,7 @@ export function ProfileDetailsDialog({ open, onOpenChange, avatarUrl, bio, initi
         nextAvatar = supabase.storage.from("avatars").getPublicUrl(path).data.publicUrl;
       }
       const { data, error } = await supabase.from("profiles")
-        .update({ bio: draft, avatar_url: nextAvatar }).eq("user_id", user.id).select("id").single();
+        .update({ display_name: cleanName(draftName), bio: draft, avatar_url: nextAvatar }).eq("user_id", user.id).select("id").single();
       if (error || !data) throw error ?? new Error(t("common.error"));
       uploadedPath = null;
       await invalidateProfile();
@@ -99,12 +106,18 @@ export function ProfileDetailsDialog({ open, onOpenChange, avatarUrl, bio, initi
           </Button>
         </div>
         <div className="space-y-2">
+          <Label htmlFor="profile-name">{t("profile.name")}</Label>
+          <Input id="profile-name" value={draftName} disabled={saving} maxLength={NAME_MAX_LENGTH}
+            onChange={(event) => setDraftName(event.target.value)} />
+          <p className="text-xs text-muted-foreground">{t("profile.nameHint")}</p>
+        </div>
+        <div className="space-y-2">
           <Label htmlFor="profile-bio">{t("profile.bio")}</Label>
           <Textarea id="profile-bio" value={draft} disabled={saving} rows={5}
             className="resize-none" onChange={(event) => setDraft(limitBio(event.target.value))} />
           <p className="text-right text-xs text-muted-foreground">{bioLength(draft)} / {BIO_MAX_LENGTH}</p>
         </div>
-        <DialogFooter>
+        <DialogFooter className="gap-2 sm:gap-2">
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>{t("common.cancel")}</Button>
           <Button onClick={save} disabled={saving}>{saving && <Loader2 className="h-4 w-4 animate-spin" />}{t("common.save")}</Button>
         </DialogFooter>

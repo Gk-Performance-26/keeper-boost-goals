@@ -32,6 +32,14 @@ export const PRODUCT_IDS = {
   },
 } as const;
 
+/** Erro cuja mensagem é uma chave de tradução, para a app o mostrar na língua da pessoa. */
+export class PurchaseError extends Error {}
+
+/** Avisos detalhados só enquanto se desenvolve; na app publicada ficam só os erros. */
+const debug = (...args: unknown[]) => {
+  if (import.meta.env.DEV) console.log("[RevenueCat]", ...args);
+};
+
 let initialized = false;
 let configCache: { ios: string | null; android: string | null } | null = null;
 let configPromise: Promise<{ ios: string | null; android: string | null }> | null = null;
@@ -49,7 +57,8 @@ async function loadConfig() {
         };
       } catch (e) {
         console.warn("[RevenueCat] failed to load config", e);
-        configCache = { ios: null, android: null };
+        configPromise = null; // tenta outra vez no próximo pedido
+        return { ios: null, android: null };
       }
       return configCache;
     })();
@@ -78,16 +87,11 @@ export async function initRevenueCat(appUserId: string): Promise<void> {
     return;
   }
 
-  await Purchases.setLogLevel({ level: LOG_LEVEL.DEBUG });
-  console.log("[RevenueCat] configuring", {
-    platform,
-    appUserID: appUserId,
-    apiKeyPreview: `${apiKey.slice(0, 8)}…${apiKey.slice(-4)}`,
-    apiKeyLength: apiKey.length,
-  });
+  await Purchases.setLogLevel({ level: import.meta.env.DEV ? LOG_LEVEL.DEBUG : LOG_LEVEL.ERROR });
+  debug("configuring", { platform, apiKeyPreview: `${apiKey.slice(0, 8)}…${apiKey.slice(-4)}` });
   await Purchases.configure({ apiKey, appUserID: appUserId });
   initialized = true;
-  console.log("[RevenueCat] configured OK");
+  debug("configured OK");
 }
 
 async function getCurrentOffering(): Promise<PurchasesOffering | null> {
@@ -95,7 +99,7 @@ async function getCurrentOffering(): Promise<PurchasesOffering | null> {
     const offerings = await Purchases.getOfferings();
     const allKeys = Object.keys(offerings.all ?? {});
     const current = offerings.current ?? offerings.all?.["default"] ?? null;
-    console.log("[RevenueCat] getOfferings result", {
+    debug("getOfferings result", {
       hasCurrent: !!offerings.current,
       currentIdentifier: offerings.current?.identifier ?? null,
       allOfferingKeys: allKeys,
@@ -148,20 +152,20 @@ function pickPackage(offering: PurchasesOffering, plan: "monthly" | "yearly"): P
 
 export async function purchasePlan(plan: "monthly" | "yearly"): Promise<CustomerInfo> {
   if (!initialized) {
-    throw new Error("RevenueCat não foi inicializado. Tenta novamente.");
+    throw new PurchaseError("sub.storeUnavailable");
   }
 
   const offering = await getCurrentOffering();
   if (!offering) {
-    throw new Error("Não foi possível obter a oferta de subscrição. Tenta novamente em instantes.");
+    throw new PurchaseError("sub.storeNotReady");
   }
 
   const pkg = pickPackage(offering, plan);
   if (!pkg) {
-    throw new Error(`Plano ${plan === "monthly" ? "mensal" : "anual"} não está disponível.`);
+    throw new PurchaseError("sub.planUnavailable");
   }
 
-  console.log("[RevenueCat] purchasing", {
+  debug("purchasing", {
     plan,
     offeringIdentifier: offering.identifier,
     packageIdentifier: pkg.identifier,
@@ -175,6 +179,7 @@ export async function purchasePlan(plan: "monthly" | "yearly"): Promise<Customer
 }
 
 export async function restorePurchases(): Promise<CustomerInfo> {
+  if (!initialized) throw new PurchaseError("sub.storeUnavailable");
   const result = await Purchases.restorePurchases();
   return result.customerInfo;
 }
@@ -191,7 +196,7 @@ export type PlanPackages = {
 
 export async function fetchOfferingsPackages(): Promise<PlanPackages> {
   if (!initialized) {
-    throw new Error("RevenueCat não foi inicializado.");
+    throw new PurchaseError("sub.storeUnavailable");
   }
 
   try {

@@ -9,7 +9,9 @@ import { AppShell } from "@/components/layout/AppShell";
 import Auth from "./pages/Auth";
 import AuthCallback from "./pages/AuthCallback";
 import Onboarding from "./pages/Onboarding";
+import ResetPassword from "./pages/ResetPassword";
 import Home from "./pages/Home";
+import Plan from "./pages/Plan";
 import Trainings from "./pages/Trainings";
 import TrainingGroupPage from "./pages/TrainingGroupPage";
 import TrainingLevelPage from "./pages/TrainingLevelPage";
@@ -42,6 +44,7 @@ const App = () => (
               <Route path="/auth" element={<Auth />} />
               <Route path="/auth/callback" element={<AuthCallback />} />
               <Route path="/callback" element={<AuthCallback />} />
+              <Route path="/reset-password" element={<ResetPassword />} />
               {/* Public legal & pricing pages — must remain accessible without authentication for Paddle compliance */}
               <Route path="/privacy" element={<Privacy />} />
               <Route path="/terms" element={<Terms />} />
@@ -51,6 +54,7 @@ const App = () => (
               <Route path="/checkout" element={<Checkout />} />
               <Route element={<AppShell />}>
                 <Route path="/" element={<Home />} />
+                <Route path="/plan" element={<Plan />} />
                 <Route path="/onboarding" element={<Onboarding />} />
                 <Route path="/trainings" element={<Trainings />} />
                 <Route path="/trainings/group/:group" element={<TrainingGroupPage />} />

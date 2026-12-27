@@ -1,6 +1,6 @@
 // Generates a short-lived signed URL for a training video file.
 // Enforces server-side: only authenticated users may sign URLs, and only
-// for trainings they're allowed to watch (public, owned subscription, or admin).
+// for trainings they're allowed to watch (free, subscription, 3 free days, or admin).
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 
@@ -47,6 +47,7 @@ function extractPath(input: string): string | null {
 }
 
 interface DrillShape {
+  is_premium?: boolean;
   intro_video_url?: string | null;
   intro_video_type?: string | null;
   exercise_video_url?: string | null;
@@ -105,19 +106,17 @@ Deno.serve(async (req) => {
       return jsonResponse({ error: "Training not available" }, 404);
     }
 
-    // Authorization gate
-    if (training.is_premium) {
-      const { data: isAdmin } = await admin.rpc("has_role", {
+    // Authorization gate: premium trainings, and premium drills inside free trainings.
+    // has_premium_access = paid subscription, admin, or still within the 3 free days.
+    const requestedDrill =
+      (field === "drill_intro" || field === "drill_exercise") && typeof drillIndex === "number"
+        ? ((training.drills as DrillShape[] | null) ?? [])[drillIndex]
+        : undefined;
+    if (training.is_premium || requestedDrill?.is_premium) {
+      const { data: allowed, error: accessErr } = await admin.rpc("has_premium_access", {
         _user_id: userId,
-        _role: "admin",
       });
-      let allowed = !!isAdmin;
-      if (!allowed) {
-        const { data: hasSub } = await admin.rpc("has_active_subscription", {
-          _user_id: userId,
-        });
-        allowed = !!hasSub;
-      }
+      if (accessErr) return jsonResponse({ error: accessErr.message }, 500);
       if (!allowed) {
         return jsonResponse({ error: "Subscription required" }, 403);
       }
@@ -136,8 +135,7 @@ Deno.serve(async (req) => {
       (field === "drill_intro" || field === "drill_exercise") &&
       typeof drillIndex === "number"
     ) {
-      const drills = (training.drills as DrillShape[] | null) ?? [];
-      const drill = drills[drillIndex];
+      const drill = requestedDrill;
       if (!drill) return jsonResponse({ error: "Drill not found" }, 404);
       if (field === "drill_intro") {
         sourceUrl = drill.intro_video_url ?? null;

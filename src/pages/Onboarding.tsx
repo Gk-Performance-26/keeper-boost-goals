@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
-import { useInvalidateProfile, useProfile } from "@/hooks/useProfile";
+import { useInvalidateProfile, useProfile, useSetProfile } from "@/hooks/useProfile";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -17,19 +17,24 @@ import {
   PlayingStyle,
 } from "@/lib/gamification";
 import { Check, ChevronRight, Loader2, Shield } from "lucide-react";
+import { ageLabel } from "@/lib/labels";
+import { cleanName, isValidName, NAME_MAX_LENGTH } from "@/lib/profileName";
 import { cn } from "@/lib/utils";
 import { useLanguage } from "@/contexts/LanguageContext";
 
-const TOTAL_STEPS = 5;
+const TOTAL_STEPS = 6;
+const STYLE_STEP = 4;
 
 const Onboarding = () => {
   const { user } = useAuth();
   const { data: profile } = useProfile();
   const invalidate = useInvalidateProfile();
+  const setProfile = useSetProfile();
   const navigate = useNavigate();
   const { toast } = useToast();
   const { t } = useLanguage();
   const [step, setStep] = useState(0);
+  const [name, setName] = useState(profile?.display_name ?? "");
   const [level, setLevel] = useState<ExperienceLevel>(profile?.experience_level || "beginner");
   const [age, setAge] = useState<string>(profile?.age_group || "Senior");
   const [hand, setHand] = useState<"left" | "right" | "both">(
@@ -48,7 +53,8 @@ const Onboarding = () => {
   };
 
   const canContinue = () => {
-    if (step === 3) return styles.length > 0;
+    if (step === 0) return isValidName(name);
+    if (step === STYLE_STEP) return styles.length > 0;
     return true;
   };
 
@@ -60,26 +66,27 @@ const Onboarding = () => {
         description: t("onb.styleRequiredDesc"),
         variant: "destructive",
       });
-      setStep(3);
+      setStep(STYLE_STEP);
       return;
     }
     setSaving(true);
-    const { error } = await supabase
-      .from("profiles")
-      .update({
-        experience_level: level,
-        age_group: age,
-        dominant_hand: hand,
-        training_goal: goal || null,
-        onboarded: true,
-        ...({ playing_styles: styles } as Record<string, unknown>),
-      })
-      .eq("user_id", user.id);
+    const answers = {
+      display_name: cleanName(name),
+      experience_level: level,
+      age_group: age,
+      dominant_hand: hand,
+      training_goal: goal || null,
+      onboarded: true,
+      playing_styles: styles,
+    };
+    const { error } = await supabase.from("profiles").update(answers).eq("user_id", user.id);
     setSaving(false);
     if (error) {
       toast({ title: t("onb.couldNotSave"), description: error.message, variant: "destructive" });
       return;
     }
+    // Sem isto, a app ainda via o perfil antigo e voltava a pedir tudo desde o passo 1.
+    setProfile(answers);
     invalidate();
     toast({ title: t("onb.allSet"), description: t("onb.allSetDesc") });
     navigate("/");
@@ -110,6 +117,23 @@ const Onboarding = () => {
         <CardContent className="space-y-5 p-6">
           {step === 0 && (
             <>
+              <h3 className="font-display text-2xl">{t("home.nameTitle")}</h3>
+              <div className="space-y-1.5">
+                <Label htmlFor="name">{t("profile.name")}</Label>
+                <Input
+                  id="name"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="Iker, Manuel, Alisson..."
+                  maxLength={NAME_MAX_LENGTH}
+                />
+                <p className="text-sm text-muted-foreground">{t("profile.nameHint")}</p>
+              </div>
+            </>
+          )}
+
+          {step === 1 && (
+            <>
               <h3 className="font-display text-2xl">{t("onb.levelTitle")}</h3>
               <div className="grid gap-2">
                 {EXPERIENCE_LEVELS.map((l) => (
@@ -131,7 +155,7 @@ const Onboarding = () => {
             </>
           )}
 
-          {step === 1 && (
+          {step === 2 && (
             <>
               <h3 className="font-display text-2xl">{t("onb.ageTitle")}</h3>
               <div className="grid grid-cols-3 gap-2">
@@ -146,14 +170,14 @@ const Onboarding = () => {
                         : "border-border bg-muted/30 hover:bg-muted/60",
                     )}
                   >
-                    {a}
+                    {ageLabel(t, a)}
                   </button>
                 ))}
               </div>
             </>
           )}
 
-          {step === 2 && (
+          {step === 3 && (
             <>
               <h3 className="font-display text-2xl">{t("onb.handTitle")}</h3>
               <div className="grid grid-cols-3 gap-2">
@@ -175,7 +199,7 @@ const Onboarding = () => {
             </>
           )}
 
-          {step === 3 && (
+          {step === 4 && (
             <>
               <h3 className="font-display text-2xl">{t("onb.styleTitle")}</h3>
               <p className="text-sm text-muted-foreground">{t("onb.styleHelp")}</p>
@@ -206,7 +230,7 @@ const Onboarding = () => {
             </>
           )}
 
-          {step === 4 && (
+          {step === 5 && (
             <>
               <h3 className="font-display text-2xl">{t("onb.goalTitle")}</h3>
               <p className="text-sm text-muted-foreground">{t("onb.goalHelp")}</p>

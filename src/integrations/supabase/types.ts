@@ -127,6 +127,31 @@ export type Database = {
           },
         ]
       }
+      content_translations: {
+        Row: {
+          created_at: string
+          source_hash: string
+          source_text: string
+          target_lang: string
+          translated_text: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          source_hash: string
+          source_text: string
+          target_lang: string
+          translated_text: string
+        }
+        Update: {
+          created_at?: string
+          source_hash?: string
+          source_text?: string
+          target_lang?: string
+          translated_text?: string
+        }
+        Relationships: []
+      }
       feedback: {
         Row: {
           category: string
@@ -154,6 +179,36 @@ export type Database = {
           user_id?: string
         }
         Relationships: []
+      }
+      goal_rewards: {
+        Row: {
+          last_rewarded_at: string
+          template_id: string
+          times: number
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          last_rewarded_at?: string
+          template_id: string
+          times?: number
+          user_id: string
+        }
+        Update: {
+          last_rewarded_at?: string
+          template_id?: string
+          times?: number
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "goal_rewards_template_id_fkey"
+            columns: ["template_id"]
+            isOneToOne: false
+            referencedRelation: "goal_templates"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       goal_templates: {
         Row: {
@@ -356,10 +411,12 @@ export type Database = {
       }
       subscriptions: {
         Row: {
+          billing_issue_at: string | null
           cancel_at_period_end: boolean
           created_at: string
           current_period_end: string | null
           id: string
+          last_event_at: string | null
           original_transaction_id: string | null
           paddle_customer_id: string | null
           paddle_subscription_id: string | null
@@ -374,10 +431,12 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          billing_issue_at?: string | null
           cancel_at_period_end?: boolean
           created_at?: string
           current_period_end?: string | null
           id?: string
+          last_event_at?: string | null
           original_transaction_id?: string | null
           paddle_customer_id?: string | null
           paddle_subscription_id?: string | null
@@ -391,10 +450,12 @@ export type Database = {
           user_id: string
         }
         Update: {
+          billing_issue_at?: string | null
           cancel_at_period_end?: boolean
           created_at?: string
           current_period_end?: string | null
           id?: string
+          last_event_at?: string | null
           original_transaction_id?: string | null
           paddle_customer_id?: string | null
           paddle_subscription_id?: string | null
@@ -509,6 +570,39 @@ export type Database = {
             columns: ["warmup_subcategory_id"]
             isOneToOne: false
             referencedRelation: "warmup_subcategories"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      usage_events: {
+        Row: {
+          created_at: string
+          event: string
+          id: number
+          training_id: string | null
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          event: string
+          id?: never
+          training_id?: string | null
+          user_id?: string
+        }
+        Update: {
+          created_at?: string
+          event?: string
+          id?: never
+          training_id?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "usage_events_training_id_fkey"
+            columns: ["training_id"]
+            isOneToOne: false
+            referencedRelation: "trainings"
             referencedColumns: ["id"]
           },
         ]
@@ -682,6 +776,7 @@ export type Database = {
           id: string
           target_count: number
           title: string
+          training_group: Database["public"]["Enums"]["training_group"] | null
           week_end: string
           week_start: string
           xp_bonus: number
@@ -694,6 +789,7 @@ export type Database = {
           id?: string
           target_count?: number
           title: string
+          training_group?: Database["public"]["Enums"]["training_group"] | null
           week_end: string
           week_start: string
           xp_bonus?: number
@@ -705,6 +801,7 @@ export type Database = {
           id?: string
           target_count?: number
           title?: string
+          training_group?: Database["public"]["Enums"]["training_group"] | null
           week_end?: string
           week_start?: string
           xp_bonus?: number
@@ -761,6 +858,7 @@ export type Database = {
     }
     Functions: {
       award_badge: { Args: { _badge_slug: string }; Returns: boolean }
+      award_eligible_badges: { Args: { _user: string }; Returns: Json }
       complete_session: {
         Args: {
           _notes?: string
@@ -769,6 +867,10 @@ export type Database = {
           _training_id: string
         }
         Returns: Json
+      }
+      ensure_weekly_challenge: {
+        Args: Record<PropertyKey, never>
+        Returns: string
       }
       get_admin_count: { Args: Record<PropertyKey, never>; Returns: number }
       get_leaderboard: {
@@ -783,13 +885,54 @@ export type Database = {
           user_id: string
         }[]
       }
+      get_training_catalog: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          category_color_token: string
+          category_icon: string
+          category_name: string
+          category_slug: string
+          description: string
+          drill_count: number
+          duration_minutes: number
+          id: string
+          is_premium: boolean
+          level: Database["public"]["Enums"]["experience_level"]
+          locked: boolean
+          stretching_subcategory_id: string
+          thumbnail_url: string
+          title: string
+          training_group: Database["public"]["Enums"]["training_group"]
+          warmup_subcategory_id: string
+          xp_reward: number
+        }[]
+      }
+      get_usage_summary: { Args: { _days?: number }; Returns: Json }
+      get_weekly_challenge: { Args: Record<PropertyKey, never>; Returns: Json }
+      goal_progress: {
+        Args: {
+          _metric: string
+          _period: string
+          _started_at: string
+          _user: string
+        }
+        Returns: number
+      }
       has_active_subscription: { Args: { _user_id: string }; Returns: boolean }
+      has_premium_access: { Args: { _user_id: string }; Returns: boolean }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]
           _user_id: string
         }
         Returns: boolean
+      }
+      level_from_xp: { Args: { _xp: number }; Returns: number }
+      public_name_from_metadata: { Args: { _meta: Json }; Returns: string }
+      settle_goals: { Args: { _user: string }; Returns: Json }
+      weekly_challenge_count: {
+        Args: { _challenge_id: string; _user: string }
+        Returns: number
       }
     }
     Enums: {

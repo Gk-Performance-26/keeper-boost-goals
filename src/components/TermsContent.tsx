@@ -36,7 +36,7 @@ export function TermsContent() {
             <strong>Our order process is conducted by our online reseller Paddle.com. Paddle.com is the Merchant of Record for all our orders. Paddle provides all customer service inquiries and handles returns.</strong>
           </p>
           <ul className="list-disc pl-5 space-y-1">
-            <li>Premium plans: <strong>€10/month</strong> or <strong>€96/year</strong>.</li>
+            <li>Premium plans: <strong>€9.99/month</strong> or <strong>€95.99/year</strong>.</li>
             <li>Subscriptions <strong>renew automatically</strong> at the end of each period unless cancelled before renewal.</li>
             <li>You can cancel at any time in account settings.</li>
             <li>Payment, billing, tax and refund mechanics for web purchases are governed by the <a href="https://www.paddle.com/legal/checkout-buyer-terms" target="_blank" rel="noopener noreferrer" className="text-primary underline">Paddle Buyer Terms</a> and the <a href="https://www.paddle.com/legal/refund-policy" target="_blank" rel="noopener noreferrer" className="text-primary underline">Paddle Refund Policy</a>.</li>

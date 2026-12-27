@@ -1,4 +1,5 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
+import { decide, findUserId, isActiveNow, isUserId, type RevenueCatEvent } from '../_shared/revenuecat.ts';
 
 /**
  * RevenueCat webhook → updates the `subscriptions` table for native iOS/Android purchases.
@@ -9,6 +10,8 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
  * Configure in RevenueCat: Project → Integrations → Webhooks
  *   URL:  https://gmxdpofqobkussndolze.supabase.co/functions/v1/revenuecat-webhook
  *   Auth: <whatever you put in REVENUECAT_WEBHOOK_AUTH_HEADER>
+ *
+ * What each event does lives in ../_shared/revenuecat.ts (tested in src/test/revenuecat.test.ts).
  */
 
 const supabase = createClient(
@@ -16,25 +19,12 @@ const supabase = createClient(
   Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
 );
 
-const ACTIVE_TYPES = new Set([
-  'INITIAL_PURCHASE',
-  'RENEWAL',
-  'PRODUCT_CHANGE',
-  'UNCANCELLATION',
-  'SUBSCRIPTION_EXTENDED',
-]);
-
-const CANCEL_TYPES = new Set([
-  'CANCELLATION',     // user cancelled — still active until expiry
-  'EXPIRATION',       // fully expired
-]);
-
-const ENTITLEMENT_ID = 'GKPerformanceHub Pro';
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
 Deno.serve(async (req) => {
   if (req.method !== 'POST') return new Response('Method not allowed', { status: 405 });
 
-  // Auth check
   const expected = Deno.env.get('REVENUECAT_WEBHOOK_AUTH_HEADER');
   const provided = req.headers.get('authorization') ?? '';
   if (!expected || provided !== expected) {
@@ -42,82 +32,85 @@ Deno.serve(async (req) => {
     return new Response('Unauthorized', { status: 401 });
   }
 
-  let body: any;
+  const body = await req.json().catch(() => null);
+  const event = body?.event as RevenueCatEvent | undefined;
+  if (!event?.type) return new Response('No event', { status: 400 });
+
   try {
-    body = await req.json();
-  } catch {
-    return new Response('Bad JSON', { status: 400 });
-  }
+    if (event.type === 'TRANSFER') return json(await handleTransfer(event));
 
-  const event = body?.event;
-  if (!event) return new Response('No event', { status: 400 });
+    const userId = findUserId(event);
+    if (!userId) {
+      console.warn('[RC webhook] no known user id', event.type);
+      return json({ received: true, ignored: 'no user id' });
+    }
 
-  const userId = event.app_user_id as string | undefined;
-  if (!userId) {
-    console.warn('[RC webhook] no app_user_id', event.type);
-    return new Response('OK', { status: 200 });
-  }
+    const { data: existing, error: readError } = await supabase
+      .from('subscriptions')
+      .select('provider, status, current_period_end, last_event_at')
+      .eq('user_id', userId)
+      .maybeSingle();
+    if (readError) throw readError;
 
-  const eventType = event.type as string;
-  console.log('[RC webhook]', eventType, 'user:', userId, 'product:', event.product_id);
+    const decision = decide(event, userId, existing);
+    console.log('[RC webhook]', event.type, 'user:', userId, '→', decision.action === 'ignore' ? decision.reason : decision.row.status);
+    if (decision.action === 'ignore') return json({ received: true, ignored: decision.reason });
 
-  const productId = event.product_id as string | undefined;
-  const expirationMs = event.expiration_at_ms as number | undefined;
-  const store = event.store as string | undefined;
-  const originalTxId = event.original_transaction_id as string | undefined;
-
-  // Map RC product id → our internal price_id (matches what Paddle webhook stores)
-  const priceId = mapPriceId(productId);
-
-  let status = 'inactive';
-  if (ACTIVE_TYPES.has(eventType)) status = 'active';
-  else if (eventType === 'CANCELLATION') status = 'active'; // canceled but still in period
-  else if (eventType === 'EXPIRATION') status = 'canceled';
-  else if (eventType === 'BILLING_ISSUE') status = 'past_due';
-
-  // Determine cancel_at_period_end based on entitlement payload if present
-  const entitlements = event.entitlement_ids ?? [];
-  const hasOurEntitlement = Array.isArray(entitlements)
-    ? entitlements.includes(ENTITLEMENT_ID)
-    : false;
-
-  const update: Record<string, unknown> = {
-    user_id: userId,
-    provider: 'revenuecat',
-    rc_app_user_id: userId,
-    store: store ?? null,
-    product_identifier: productId ?? null,
-    original_transaction_id: originalTxId ?? null,
-    price_id: priceId,
-    status,
-    current_period_end: expirationMs ? new Date(expirationMs).toISOString() : null,
-    cancel_at_period_end: eventType === 'CANCELLATION',
-    updated_at: new Date().toISOString(),
-  };
-
-  if (!hasOurEntitlement && CANCEL_TYPES.has(eventType)) {
-    // Even if entitlement_ids missing, treat expiration as canceled
-    update.status = eventType === 'EXPIRATION' ? 'canceled' : update.status;
-  }
-
-  const { error } = await supabase
-    .from('subscriptions')
-    .upsert(update, { onConflict: 'user_id' });
-
-  if (error) {
+    const { error } = await supabase.from('subscriptions').upsert(decision.row, { onConflict: 'user_id' });
+    if (error) throw error;
+    return json({ received: true });
+  } catch (error) {
+    // 500 → RevenueCat volta a tentar mais tarde, e o aviso não se perde
     console.error('[RC webhook] DB error', error);
     return new Response('DB error', { status: 500 });
   }
-
-  return new Response(JSON.stringify({ received: true }), {
-    status: 200,
-    headers: { 'Content-Type': 'application/json' },
-  });
 });
 
-function mapPriceId(productId: string | undefined): string | null {
-  if (!productId) return null;
-  if (productId.includes('yearly') || productId.includes('annual')) return 'premium_yearly';
-  if (productId.includes('monthly')) return 'premium_monthly';
-  return productId;
+/** A pessoa restaurou a compra noutra conta: a subscrição passa para a conta nova. */
+async function handleTransfer(event: RevenueCatEvent) {
+  const from = (event.transferred_from ?? []).filter(isUserId);
+  const to = (event.transferred_to ?? []).find(isUserId);
+  if (!to || from.length === 0) return { received: true, ignored: 'transfer without known users' };
+
+  const { data: rows, error } = await supabase
+    .from('subscriptions')
+    .select('*')
+    .in('user_id', from)
+    .eq('provider', 'revenuecat');
+  if (error) throw error;
+
+  const now = new Date();
+  const source = (rows ?? []).find((row) => isActiveNow(row, now));
+  if (!source) {
+    console.warn('[RC webhook] TRANSFER sem subscrição ativa guardada na conta de origem');
+    return { received: true, ignored: 'nothing to transfer' };
+  }
+
+  const eventAt = event.event_timestamp_ms ? new Date(event.event_timestamp_ms).toISOString() : now.toISOString();
+  const { error: saveError } = await supabase.from('subscriptions').upsert(
+    {
+      user_id: to,
+      provider: 'revenuecat',
+      rc_app_user_id: to,
+      store: source.store,
+      product_identifier: source.product_identifier,
+      original_transaction_id: source.original_transaction_id,
+      price_id: source.price_id,
+      status: source.status,
+      current_period_end: source.current_period_end,
+      cancel_at_period_end: source.cancel_at_period_end,
+      billing_issue_at: source.billing_issue_at,
+      last_event_at: eventAt,
+      updated_at: now.toISOString(),
+    },
+    { onConflict: 'user_id' },
+  );
+  if (saveError) throw saveError;
+
+  const { error: closeError } = await supabase
+    .from('subscriptions')
+    .update({ status: 'canceled', current_period_end: now.toISOString(), last_event_at: eventAt, updated_at: now.toISOString() })
+    .eq('user_id', source.user_id);
+  if (closeError) throw closeError;
+  return { received: true };
 }

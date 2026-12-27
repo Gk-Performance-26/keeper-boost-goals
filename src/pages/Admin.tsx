@@ -10,6 +10,9 @@ import { Badge } from "@/components/ui/badge";
 import { Loader2, Plus, Pencil, Trash2, ShieldCheck, ArrowLeft, Video, Crown, Unlock, ChevronRight, ChevronDown } from "lucide-react";
 import { toast } from "sonner";
 import { useLanguage } from "@/contexts/LanguageContext";
+import { ThumbnailsCard } from "@/components/admin/ThumbnailsCard";
+import { UsageCard } from "@/components/admin/UsageCard";
+import { categoryLabel } from "@/lib/labels";
 
 const Admin = () => {
   const { user } = useAuth();
@@ -26,7 +29,7 @@ const Admin = () => {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("trainings")
-        .select("*, categories(name, color_token)")
+        .select("*, categories(name, slug, color_token)")
         .order("created_at", { ascending: false });
       if (error) throw error;
       return data ?? [];
@@ -100,6 +103,7 @@ const Admin = () => {
     }
     toast.success(t("admin.deleted"));
     refetch();
+    qc.invalidateQueries({ queryKey: ["training-catalog"] });
   };
 
   const togglePremium = async (id: string, currentValue: boolean) => {
@@ -113,6 +117,7 @@ const Admin = () => {
     }
     toast.success(!currentValue ? t("admin.madePremium") : t("admin.madeFree"));
     refetch();
+    qc.invalidateQueries({ queryKey: ["training-catalog"] });
   };
 
   const groups: { key: "aquecimento" | "fisico" | "tecnico" | "alongamento"; label: string; emoji: string }[] = [
@@ -125,8 +130,12 @@ const Admin = () => {
   const renderTraining = (tr: any) => (
     <Card key={tr.id} className="gradient-card border-border/60">
       <CardContent className="flex items-start gap-3 p-3">
-        <div className="grid h-12 w-12 flex-shrink-0 place-items-center rounded-xl bg-muted/40">
-          <Video className="h-5 w-5 text-muted-foreground" />
+        <div className="grid h-12 w-12 flex-shrink-0 place-items-center overflow-hidden rounded-xl bg-muted/40">
+          {tr.thumbnail_url ? (
+            <img src={tr.thumbnail_url} alt="" loading="lazy" className="h-full w-full object-cover" />
+          ) : (
+            <Video className="h-5 w-5 text-muted-foreground" />
+          )}
         </div>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
@@ -143,7 +152,7 @@ const Admin = () => {
             )}
           </div>
           <p className="text-xs text-muted-foreground">
-            {tr.categories?.name ?? "—"} · {t(`level.${tr.level}`)} · {tr.duration_minutes}{t("common.minutesShort")} · {tr.xp_reward} XP
+            {categoryLabel(t, tr.categories?.slug, tr.categories?.name) || "—"} · {t(`level.${tr.level}`)} · {tr.duration_minutes}{t("common.minutesShort")} · {tr.xp_reward} XP
           </p>
           <Button
             size="sm"
@@ -193,6 +202,16 @@ const Admin = () => {
           <Plus className="h-4 w-4" /> {t("admin.new")}
         </Button>
       </Link>
+
+      <ThumbnailsCard
+        trainings={trainings ?? []}
+        onDone={() => {
+          refetch();
+          qc.invalidateQueries({ queryKey: ["training-catalog"] });
+        }}
+      />
+
+      <UsageCard />
 
       {(trainings ?? []).length === 0 ? (
         <p className="py-10 text-center text-sm text-muted-foreground">{t("admin.empty")}</p>

@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { useParams, useNavigate, Link, Navigate } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { useIsAdmin } from "@/hooks/useIsAdmin";
@@ -20,7 +20,10 @@ import {
 import { Switch } from "@/components/ui/switch";
 import { ArrowLeft, Crown, Loader2, Plus, Trash2, Upload } from "lucide-react";
 import { toast } from "sonner";
+import { timersTotalSeconds } from "@/lib/drills";
 import { EXPERIENCE_LEVELS } from "@/lib/gamification";
+import { categoryLabel } from "@/lib/labels";
+import { uploadThumbnail } from "@/lib/thumbnails";
 import { cn } from "@/lib/utils";
 
 type VideoType = "upload" | "youtube" | "vimeo" | "image";
@@ -45,6 +48,7 @@ const AdminTrainingForm = () => {
   const { user } = useAuth();
   const { data: isAdmin, isLoading: adminLoading } = useIsAdmin();
   const { t } = useLanguage();
+  const queryClient = useQueryClient();
 
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -55,6 +59,7 @@ const AdminTrainingForm = () => {
   
   const [videoType, setVideoType] = useState<VideoType>("youtube");
   const [videoUrl, setVideoUrl] = useState("");
+  const [thumbnailUrl, setThumbnailUrl] = useState<string | null>(null);
   const [introVideoType, setIntroVideoType] = useState<VideoType>("upload");
   const [introVideoUrl, setIntroVideoUrl] = useState("");
   const [equipment, setEquipment] = useState("");
@@ -120,6 +125,7 @@ const AdminTrainingForm = () => {
       
       setVideoType((existing.video_type as VideoType) ?? "youtube");
       setVideoUrl(existing.video_url ?? "");
+      setThumbnailUrl(existing.thumbnail_url ?? null);
       setIntroVideoType(((existing as any).intro_video_type as VideoType) ?? "upload");
       setIntroVideoUrl((existing as any).intro_video_url ?? "");
       setEquipment((existing.equipment ?? []).join(", "));
@@ -162,7 +168,7 @@ const AdminTrainingForm = () => {
     if (!file) return;
     const maxSize = asImage ? 10 * 1024 * 1024 : 200 * 1024 * 1024;
     if (file.size > maxSize) {
-      toast.error(t("adminForm.fileTooBig"));
+      toast.error(asImage ? t("adminForm.fileTooBigImage") : t("adminForm.fileTooBig"));
       return;
     }
     if (target === "main") setUploading(true);
@@ -182,6 +188,15 @@ const AdminTrainingForm = () => {
     if (target === "main") {
       setVideoUrl(path);
       setVideoType(asImage ? "image" : "upload");
+      // Versão leve da capa para as listas; se falhar, o treino guarda-se na mesma sem ela.
+      if (asImage) {
+        setThumbnailUrl(
+          await uploadThumbnail(file).catch((e) => {
+            console.error("thumbnail failed", e);
+            return null;
+          }),
+        );
+      }
       setUploading(false);
     } else {
       setIntroVideoUrl(path);
@@ -244,6 +259,7 @@ const AdminTrainingForm = () => {
       
       video_type: videoType as any,
       video_url: videoUrl.trim(),
+      thumbnail_url: thumbnailUrl,
       intro_video_url: introVideoUrl.trim() || null,
       intro_video_type: introVideoUrl.trim() ? (introVideoType as any) : null,
       equipment: equipment
@@ -277,10 +293,13 @@ const AdminTrainingForm = () => {
 
     setSaving(false);
     if (error) {
-      toast.error("Erro: " + error.message);
+      toast.error(`${t("common.error")}: ${error.message}`);
       return;
     }
     toast.success(isEdit ? t("adminForm.updated") : t("adminForm.created"));
+    ["training-catalog", "admin-trainings", "admin-training", "training"].forEach((key) =>
+      queryClient.invalidateQueries({ queryKey: [key] }),
+    );
     navigate("/admin");
   };
 
@@ -311,32 +330,32 @@ const AdminTrainingForm = () => {
             />
           </div>
           <div className="space-y-1.5">
-            <Label>Grupo</Label>
+            <Label>{t("adminForm.group")}</Label>
             <Select value={trainingGroup} onValueChange={(v) => setTrainingGroup(v as any)}>
               <SelectTrigger>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="fisico">Físico</SelectItem>
-                <SelectItem value="tecnico">Técnico</SelectItem>
-                <SelectItem value="aquecimento">Aquecimento</SelectItem>
-                <SelectItem value="alongamento">Alongamento</SelectItem>
+                <SelectItem value="fisico">{t("trainings.group.fisico")}</SelectItem>
+                <SelectItem value="tecnico">{t("trainings.group.tecnico")}</SelectItem>
+                <SelectItem value="aquecimento">{t("trainings.group.aquecimento")}</SelectItem>
+                <SelectItem value="alongamento">{t("trainings.group.alongamento")}</SelectItem>
               </SelectContent>
             </Select>
           </div>
           {trainingGroup === "aquecimento" && (
             <div className="space-y-1.5">
-              <Label>Sub-categoria de Aquecimento</Label>
+              <Label>{t("adminForm.warmupSub")}</Label>
               <Select value={warmupSubcategoryId} onValueChange={setWarmupSubcategoryId}>
                 <SelectTrigger>
-                  <SelectValue placeholder="Escolhe uma sub-categoria" />
+                  <SelectValue placeholder={t("adminForm.chooseSub")} />
                 </SelectTrigger>
                 <SelectContent>
-                  <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Aquecimento Geral</div>
+                  <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">{t("group.geral")}</div>
                   {(warmupSubs ?? []).filter((s) => s.parent === "geral").map((s) => (
                     <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>
                   ))}
-                  <div className="mt-1 px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Aquecimento Específico GK</div>
+                  <div className="mt-1 px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">{t("group.gk")}</div>
                   {(warmupSubs ?? []).filter((s) => s.parent === "gk").map((s) => (
                     <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>
                   ))}
@@ -346,17 +365,17 @@ const AdminTrainingForm = () => {
           )}
           {trainingGroup === "alongamento" && (
             <div className="space-y-1.5">
-              <Label>Sub-categoria de Alongamento</Label>
+              <Label>{t("adminForm.stretchSub")}</Label>
               <Select value={stretchingSubcategoryId} onValueChange={setStretchingSubcategoryId}>
                 <SelectTrigger>
-                  <SelectValue placeholder="Escolhe uma sub-categoria" />
+                  <SelectValue placeholder={t("adminForm.chooseSub")} />
                 </SelectTrigger>
                 <SelectContent>
-                  <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Alongamentos</div>
+                  <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">{t("group.alongamentos")}</div>
                   {(stretchingSubs ?? []).filter((s) => s.parent === "alongamentos").map((s) => (
                     <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>
                   ))}
-                  <div className="mt-1 px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Recuperação & Prevenção</div>
+                  <div className="mt-1 px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">{t("group.recuperacao")}</div>
                   {(stretchingSubs ?? []).filter((s) => s.parent === "recuperacao").map((s) => (
                     <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>
                   ))}
@@ -374,7 +393,7 @@ const AdminTrainingForm = () => {
                 <SelectContent>
                   {(categories ?? []).map((c) => (
                     <SelectItem key={c.id} value={c.id}>
-                      {c.name}
+                      {categoryLabel(t, c.slug, c.name)}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -389,7 +408,7 @@ const AdminTrainingForm = () => {
                 <SelectContent>
                   {EXPERIENCE_LEVELS.map((l) => (
                     <SelectItem key={l.value} value={l.value}>
-                      {l.label}
+                      {t(`level.${l.value}`)}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -461,8 +480,8 @@ const AdminTrainingForm = () => {
                   disabled={uploading}
                 />
               </label>
-              {videoUrl && videoType === "image" && (
-                <img src={videoUrl} alt="" className="aspect-video w-full rounded-xl object-cover" />
+              {thumbnailUrl && videoType === "image" && (
+                <img src={thumbnailUrl} alt="" className="aspect-video w-full rounded-xl object-cover" />
               )}
               {videoUrl && (
                 <p className="break-all text-xs text-muted-foreground">URL: {videoUrl}</p>
@@ -590,6 +609,14 @@ const AdminTrainingForm = () => {
             <p className="text-[11px] text-muted-foreground">
               {t("adminForm.drillsHint")}
             </p>
+            <p className="text-[11px] text-muted-foreground">{t("adminForm.videoFormat")}</p>
+            {drills.some((d) => d.title.trim()) && (
+              <p className="rounded-lg bg-muted/40 p-2.5 text-xs">
+                {t("adminForm.timersTotal", {
+                  minutes: Math.max(1, Math.round(timersTotalSeconds(drills.filter((d) => d.title.trim())) / 60)),
+                })}
+              </p>
+            )}
             {drills.map((d, i) => (
               <div
                 key={i}
@@ -652,7 +679,7 @@ const AdminTrainingForm = () => {
 
                 <div className="grid grid-cols-3 gap-2 rounded-md border border-border/40 bg-background/40 p-2">
                   <div className="space-y-1">
-                    <Label className="text-[10px] uppercase tracking-wider text-muted-foreground">Duração (s)</Label>
+                    <Label className="text-[10px] uppercase tracking-wider text-muted-foreground">{t("adminForm.drillSeconds")}</Label>
                     <Input
                       type="number"
                       min={5}
@@ -667,7 +694,7 @@ const AdminTrainingForm = () => {
                     />
                   </div>
                   <div className="space-y-1">
-                    <Label className="text-[10px] uppercase tracking-wider text-muted-foreground">Séries</Label>
+                    <Label className="text-[10px] uppercase tracking-wider text-muted-foreground">{t("adminForm.drillSets")}</Label>
                     <Input
                       type="number"
                       min={1}
@@ -682,7 +709,7 @@ const AdminTrainingForm = () => {
                     />
                   </div>
                   <div className="space-y-1">
-                    <Label className="text-[10px] uppercase tracking-wider text-muted-foreground">Descanso (s)</Label>
+                    <Label className="text-[10px] uppercase tracking-wider text-muted-foreground">{t("adminForm.drillRest")}</Label>
                     <Input
                       type="number"
                       min={0}

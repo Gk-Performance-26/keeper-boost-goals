@@ -24,8 +24,12 @@ import {
   restorePurchases,
   hasEntitlement,
   fetchOfferingsPackages,
+  PurchaseError,
   type PlanPackages,
 } from "@/lib/revenuecat";
+import { webPrices } from "@/lib/pricing";
+import { isAppleStore, openStoreSubscriptions, waitForActivation } from "@/lib/storeSubscription";
+import { logUsage } from "@/lib/usage";
 import { Capacitor } from "@capacitor/core";
 import { PaymentTestModeBanner } from "@/components/PaymentTestModeBanner";
 import { useLanguage } from "@/contexts/LanguageContext";
@@ -44,11 +48,13 @@ const Subscription = () => {
   const [plan, setPlan] = useState<Plan>("yearly");
   const { t, lang } = useLanguage();
   const [nativePackages, setNativePackages] = useState<PlanPackages | null>(null);
+  const [pricesLoading, setPricesLoading] = useState(isNativePurchasesSupported());
+  const web = webPrices(lang);
 
   const isYearly = subscription?.price_id === "premium_yearly";
   // Subscriptions paid through Apple/Google must be managed in the respective store.
   const isStoreManaged = subscription?.provider === "revenuecat";
-  const isIOS = Capacitor.getPlatform() === "ios";
+  const storeIsApple = isAppleStore(subscription?.store);
 
   const isNative = isNativePurchasesSupported();
   const monthlyPackage = nativePackages?.monthly ?? null;
@@ -57,23 +63,23 @@ const Subscription = () => {
 
   // Price always comes from the package's product.priceString (App Store / Play).
   // On web (Paddle) we keep static labels as last resort since RC isn't available.
-  const monthlyPrice = monthlyPackage?.product?.priceString ?? (isNative ? null : "9,99€");
-  const yearlyPrice = annualPackage?.product?.priceString ?? (isNative ? null : "95,99€");
-  const btnPrice = selectedPackage?.product?.priceString ?? (isNative ? null : (plan === "yearly" ? "95,99€" : "9,99€"));
+  const monthlyPrice = monthlyPackage?.product?.priceString ?? (isNative ? null : web.monthly);
+  const yearlyPrice = annualPackage?.product?.priceString ?? (isNative ? null : web.yearly);
+  const btnPrice = selectedPackage?.product?.priceString ?? (isNative ? null : web[plan]);
+  const priceFallback = pricesLoading ? t("sub.loadingPrice") : "—";
 
-  console.log("[Paywall] monthly price", monthlyPackage?.product?.priceString);
-  console.log("[Paywall] annual price", annualPackage?.product?.priceString);
-  console.log("[Paywall] selected price", selectedPackage?.product?.priceString);
+  /** Mostra os erros da loja na língua da pessoa; os outros ficam só na consola. */
+  const showError = (prefix: string, e: unknown) => {
+    console.error(e);
+    toast.error(e instanceof PurchaseError ? t(e.message) : prefix + t("auth.somethingWrong"));
+  };
 
-  const openStoreManagement = () => {
-    const url = isIOS
-      ? "https://apps.apple.com/account/subscriptions"
-      : "https://play.google.com/store/account/subscriptions";
-    if (Capacitor.isNativePlatform()) {
-      window.open(url, "_system");
-    } else {
-      window.open(url, "_blank");
-    }
+  /** Depois de pagar, espera que o servidor confirme, para o acesso abrir sem sair da página. */
+  const confirmActivation = async () => {
+    const id = toast.loading(t("sub.activating"));
+    const active = await waitForActivation(async () => (await refetch()).data);
+    if (active) toast.success(t("sub.activeTitle"), { id });
+    else toast.info(t("sub.activationSlow"), { id, duration: 10000 });
   };
 
   // On the web, if we receive ?checkout=premium_yearly&uid=...&email=..., auto-open Paddle
@@ -100,10 +106,26 @@ const Subscription = () => {
           },
         });
       } catch (e: any) {
-        toast.error(e.message);
+        console.error(e);
+        toast.error(t("checkout.failed"));
       }
     })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user]);
+
+  // Initialize RevenueCat once we have a logged-in user on a native platform.
+  useEffect(() => {
+    if (!user || !Capacitor.isNativePlatform()) return;
+    initRevenueCat(user.id)
+      .then(() => fetchOfferingsPackages())
+      .then((pkgs) => setNativePackages(pkgs))
+      .catch((e) => console.warn("[RevenueCat] init/prices failed", e))
+      .finally(() => setPricesLoading(false));
+  }, [user]);
+
+  useEffect(() => {
+    if (user && !isLoading && !hasPaidSub) logUsage("paywall_open");
+  }, [user, isLoading, hasPaidSub]);
 
   if (!user) return <Navigate to="/auth" replace />;
 
@@ -116,28 +138,15 @@ const Subscription = () => {
     t("sub.benefit6"),
   ];
 
-  // Initialize RevenueCat once we have a logged-in user on a native platform.
-  useEffect(() => {
-    if (!user) return;
-    if (!Capacitor.isNativePlatform()) return;
-    initRevenueCat(user.id)
-      .then(() => fetchOfferingsPackages())
-      .then((pkgs) => setNativePackages(pkgs))
-      .catch((e) => console.warn("[RevenueCat] init/prices failed", e));
-  }, [user]);
-
   const openCheckout = async () => {
     setOpening(true);
     try {
       // iOS / Android nativo com RevenueCat configurado → fluxo nativo (Apple Pay / Google Pay)
       if (isNativePurchasesSupported()) {
         try {
+          await initRevenueCat(user.id);
           const info = await purchasePlan(plan);
-          if (hasEntitlement(info)) {
-            toast.success(t("sub.activeTitle"));
-            // dar tempo ao webhook para escrever na DB; refetch faz o restante
-            setTimeout(() => refetch(), 2000);
-          }
+          if (hasEntitlement(info)) await confirmActivation();
         } catch (e: any) {
           if (e?.userCancelled || e?.code === "1" /* PURCHASE_CANCELLED */) return;
           throw e;
@@ -169,7 +178,7 @@ const Subscription = () => {
         },
       });
     } catch (e: any) {
-      toast.error(t("sub.checkoutError") + (e.message ?? ""));
+      showError(t("sub.checkoutError"), e);
     } finally {
       setOpening(false);
     }
@@ -177,25 +186,24 @@ const Subscription = () => {
 
   const handleRestore = async () => {
     try {
+      await initRevenueCat(user.id);
       const info = await restorePurchases();
-      if (hasEntitlement(info)) {
-        toast.success(t("sub.activeTitle"));
-        setTimeout(() => refetch(), 2000);
-      } else {
-        toast.info("Nenhuma compra anterior encontrada.");
-      }
+      if (hasEntitlement(info)) await confirmActivation();
+      else toast.info(t("profile.restoreNone"));
     } catch (e: any) {
-      toast.error(e.message ?? "Erro ao restaurar compras.");
+      showError(t("profile.restoreError"), e);
     }
   };
 
   const handleCancel = async () => {
     setCancelling(true);
     try {
-      const { error } = await supabase.functions.invoke("cancel-subscription", {
+      const { data, error } = await supabase.functions.invoke("cancel-subscription", {
         body: { environment: isTestMode() ? "sandbox" : "live" },
       });
       if (error) throw error;
+      // A função responde 200 mesmo quando a Paddle recusa: sem isto dizíamos "cancelada" sem estar.
+      if (data?.error) throw new Error(data.message ?? data.error);
       toast.success(t("sub.cancelSuccess"));
       await refetch();
     } catch (e: any) {
@@ -255,7 +263,7 @@ const Subscription = () => {
                 </div>
                 <h2 className="font-display text-xl">{t("sub.activeTitle")}</h2>
                 <p className="text-sm text-muted-foreground">{t("sub.activeDesc")}</p>
-                {subscription?.current_period_end && (
+                {subscription?.current_period_end && !subscription.cancel_at_period_end && !subscription.billing_issue_at && (
                   <p className="text-xs text-muted-foreground">
                     {t("sub.nextRenewal")}{" "}
                     {new Date(subscription.current_period_end).toLocaleDateString(
@@ -266,19 +274,24 @@ const Subscription = () => {
                 {subscription?.cancel_at_period_end && (
                   <p className="text-xs text-amber-500">{t("sub.cancelAtEnd")}</p>
                 )}
+                {subscription?.billing_issue_at && subscription.current_period_end && (
+                  <p className="rounded-lg bg-amber-500/10 p-3 text-sm text-amber-400">
+                    {t("sub.billingIssue", {
+                      date: new Date(subscription.current_period_end).toLocaleDateString(lang === "pt" ? "pt-PT" : "en-GB"),
+                    })}
+                  </p>
+                )}
               </CardContent>
             </Card>
 
             {isStoreManaged ? (
               <>
-                <Button variant="outline" className="w-full" onClick={openStoreManagement}>
+                <Button variant="outline" className="w-full" onClick={() => openStoreSubscriptions(subscription?.store)}>
                   <ArrowRightLeft className="h-4 w-4" />{" "}
-                  {isIOS ? "Gerir na App Store" : "Gerir no Google Play"}
+                  {storeIsApple ? t("sub.manageAppStore") : t("sub.managePlay")}
                 </Button>
                 <p className="text-center text-[11px] text-muted-foreground">
-                  {isIOS
-                    ? "Para mudar de plano ou cancelar, usa as Definições da App Store."
-                    : "Para mudar de plano ou cancelar, usa as Subscrições do Google Play."}
+                  {storeIsApple ? t("sub.manageAppStoreHint") : t("sub.managePlayHint")}
                 </p>
               </>
             ) : (
@@ -297,7 +310,7 @@ const Subscription = () => {
                           {isYearly ? t("sub.switchToMonthly") : t("sub.switchToYearly")}
                         </AlertDialogTitle>
                         <AlertDialogDescription>
-                          {isYearly ? t("sub.switchConfirmMonthly") : t("sub.switchConfirmYearly")}
+                          {isYearly ? t("sub.switchConfirmMonthly", web) : t("sub.switchConfirmYearly", web)}
                         </AlertDialogDescription>
                       </AlertDialogHeader>
                       <AlertDialogFooter>
@@ -400,7 +413,7 @@ const Subscription = () => {
                     {t("sub.monthlyPlan")}
                   </p>
                   <p className="mt-0.5 font-display text-lg">
-                    {monthlyPrice ?? <span className="text-sm text-muted-foreground">A carregar...</span>}
+                    {monthlyPrice ?? <span className="text-sm text-muted-foreground">{priceFallback}</span>}
                     {monthlyPrice && <span className="text-xs text-muted-foreground">{t("sub.month")}</span>}
                   </p>
                 </button>
@@ -420,10 +433,10 @@ const Subscription = () => {
                     {t("sub.yearlyPlan")}
                   </p>
                   <p className="mt-0.5 font-display text-lg">
-                    {yearlyPrice ?? <span className="text-sm text-muted-foreground">A carregar...</span>}
+                    {yearlyPrice ?? <span className="text-sm text-muted-foreground">{priceFallback}</span>}
                     {yearlyPrice && <span className="text-xs text-muted-foreground">{t("sub.year")}</span>}
                   </p>
-                  <p className="text-[10px] text-primary">{t("sub.perMonthEquivalent")}</p>
+                  {!isNative && <p className="text-[10px] text-primary">{t("sub.perMonthEquivalent")}</p>}
                 </button>
               </div>
             </div>
@@ -453,13 +466,13 @@ const Subscription = () => {
                     <>
                       <Lock className="h-4 w-4" />{" "}
                       {t("sub.subscribeBtn")}
-                      {btnPrice ? ` ${btnPrice}/${plan === "yearly" ? t("sub.year") : t("sub.month")}` : ""}
+                      {btnPrice ? ` ${btnPrice}${plan === "yearly" ? t("sub.year") : t("sub.month")}` : ""}
                     </>
                   )}
                 </Button>
                 {Capacitor.isNativePlatform() && isNativePurchasesSupported() && (
                   <Button variant="ghost" size="sm" className="w-full" onClick={handleRestore}>
-                    Restaurar compras
+                    {t("sub.restore")}
                   </Button>
                 )}
                 <p className="text-center text-[11px] text-muted-foreground">
@@ -471,7 +484,9 @@ const Subscription = () => {
                 {/* Apple App Store required subscription disclosure */}
                 <div className="rounded-lg border border-border/60 bg-muted/30 p-3 text-[11px] leading-relaxed text-muted-foreground space-y-1.5">
                   <p className="font-semibold text-foreground">{t("sub.disclosureTitle")}</p>
-                  <p>{t("sub.disclosurePrice")}</p>
+                  {monthlyPrice && yearlyPrice && (
+                    <p>{t("sub.disclosurePrice", { monthly: monthlyPrice, yearly: yearlyPrice })}</p>
+                  )}
                   <p>{t("sub.disclosureRenewal")}</p>
                   <p>{t("sub.disclosureCancel")}</p>
                   <p className="pt-1">

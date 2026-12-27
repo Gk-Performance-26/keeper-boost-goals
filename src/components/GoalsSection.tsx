@@ -30,6 +30,7 @@ import { Progress as ProgressBar } from "@/components/ui/progress";
 import { CheckCircle2, Plus, Target, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { computeGoalProgress, type GoalSession } from "@/lib/goalProgress";
+import { useTranslatedTexts } from "@/hooks/useTranslatedTexts";
 
 type Props = {
   sessions: GoalSession[];
@@ -55,6 +56,14 @@ export function GoalsSection({ sessions }: Props) {
     () => (templates ?? []).filter((t) => t.is_active && !activeTemplateIds.has(t.id)),
     [templates, activeTemplateIds],
   );
+
+  // Os objetivos são escritos em português na base de dados: traduz título e descrição.
+  const allTemplates = templates ?? [];
+  const translated = useTranslatedTexts(allTemplates.flatMap((tpl) => [tpl.title, tpl.description]));
+  const text = (id: string) => {
+    const i = allTemplates.findIndex((tpl) => tpl.id === id);
+    return i < 0 ? null : { title: translated[i * 2], description: translated[i * 2 + 1] };
+  };
 
   const activateGoal = async (template: GoalTemplate) => {
     if (!user) return;
@@ -94,14 +103,14 @@ export function GoalsSection({ sessions }: Props) {
 
   return (
     <section className="space-y-3">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="font-display text-lg flex items-center gap-2">
           <Target className="h-5 w-5 text-primary" />
           {t("goals.title")}
         </h2>
         <div className="flex gap-2">
           {availableTemplates.length > 0 && (
-            <Button size="sm" variant="outline" onClick={() => setPickOpen(true)}>
+            <Button size="sm" variant="outline" className="gap-1 px-2.5" onClick={() => setPickOpen(true)}>
               <Plus className="h-4 w-4" /> {t("goals.add")}
             </Button>
           )}
@@ -126,15 +135,18 @@ export function GoalsSection({ sessions }: Props) {
           if (!g.template) return null;
           const current = computeGoalProgress(g.template, sessions, g.started_at);
           const target = g.template.target_value;
-          const pct = Math.min(100, Math.round((current / target) * 100));
-          const done = current >= target;
+          const progress = Math.min(100, Math.round((current / target) * 100));
+          // Um objetivo sem prazo, depois de cumprido, fica cumprido; os outros recomeçam no período seguinte.
+          const done = current >= target || (g.template.period === "all_time" && !!g.completed_at);
+          const { title, description } = text(g.template_id) ?? g.template;
+          const pct = done ? 100 : progress;
           return (
             <Card key={g.id} className="gradient-card border-border/60">
               <CardContent className="space-y-2 p-3">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <p className="font-semibold text-sm">{g.template.title}</p>
+                      <p className="font-semibold text-sm">{title || g.template.title}</p>
                       {done && (
                         <Badge variant="outline" className="gap-1 border-primary/40 bg-primary/10 text-primary text-[10px]">
                           <CheckCircle2 className="h-3 w-3" />
@@ -145,8 +157,9 @@ export function GoalsSection({ sessions }: Props) {
                         {t(`goals.period.${g.template.period}`)}
                       </Badge>
                     </div>
-                    {g.template.description && (
-                      <p className="text-xs text-muted-foreground mt-0.5">{g.template.description}</p>
+                    {description && <p className="text-xs text-muted-foreground mt-0.5">{description}</p>}
+                    {g.template.xp_reward > 0 && (
+                      <p className="mt-0.5 text-xs font-semibold text-primary">{t("goals.reward", { xp: g.template.xp_reward })}</p>
                     )}
                   </div>
                   <Button
@@ -162,7 +175,7 @@ export function GoalsSection({ sessions }: Props) {
                   <ProgressBar value={pct} className="h-2 bg-muted" />
                   <div className="flex justify-between text-[11px] text-muted-foreground">
                     <span>
-                      {current} / {target} {t(`goals.metric.${g.template.metric_type}`).toLowerCase()}
+                      {done ? target : current} / {target} {t(`goals.metric.${g.template.metric_type}`).toLowerCase()}
                     </span>
                     <span>{pct}%</span>
                   </div>
@@ -184,14 +197,17 @@ export function GoalsSection({ sessions }: Props) {
               <Card key={tpl.id} className="border-border/60">
                 <CardContent className="flex items-start justify-between gap-3 p-3">
                   <div className="min-w-0 flex-1">
-                    <p className="font-semibold text-sm">{tpl.title}</p>
+                    <p className="font-semibold text-sm">{text(tpl.id)?.title || tpl.title}</p>
                     {tpl.description && (
-                      <p className="text-xs text-muted-foreground">{tpl.description}</p>
+                      <p className="text-xs text-muted-foreground">{text(tpl.id)?.description || tpl.description}</p>
                     )}
                     <p className="text-[11px] text-muted-foreground mt-1">
                       {tpl.target_value} {t(`goals.metric.${tpl.metric_type}`).toLowerCase()} ·{" "}
                       {t(`goals.period.${tpl.period}`)}
                     </p>
+                    {tpl.xp_reward > 0 && (
+                      <p className="text-[11px] font-semibold text-primary">{t("goals.reward", { xp: tpl.xp_reward })}</p>
+                    )}
                   </div>
                   <div className="flex flex-col gap-1.5">
                     <Button size="sm" onClick={() => activateGoal(tpl)}>
@@ -351,7 +367,7 @@ function CreateGoalDialog({
             </div>
           </div>
         </div>
-        <DialogFooter>
+        <DialogFooter className="gap-2 sm:gap-2">
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             {t("common.cancel")}
           </Button>

@@ -5,11 +5,13 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useAuth } from "@/contexts/AuthContext";
+import { webPrices } from "@/lib/pricing";
 import gkLogo from "@/assets/gk-logo.jpg";
 
 const Pricing = () => {
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
   const { user } = useAuth();
+  const prices = webPrices(lang);
 
   const benefits = [
     t("sub.benefit1"),
@@ -22,8 +24,8 @@ const Pricing = () => {
 
   return (
     <div className="min-h-screen bg-background">
-      <div className="px-5 pt-6 pb-10 max-w-3xl mx-auto space-y-8">
-        <Link to={user ? "/profile" : "/auth"}>
+      <div className="px-5 pt-6 pb-24 max-w-3xl mx-auto space-y-8">
+        <Link to={user ? "/profile" : "/"}>
           <Button variant="ghost" size="sm" className="-ml-2">
             <ArrowLeft className="h-4 w-4" /> {t("common.back")}
           </Button>
@@ -46,7 +48,7 @@ const Pricing = () => {
                 {t("sub.monthlyPlan")}
               </p>
               <p className="font-display text-3xl">
-                9,99€<span className="text-sm text-muted-foreground">{t("sub.month")}</span>
+                {prices.monthly}<span className="text-sm text-muted-foreground">{t("sub.month")}</span>
               </p>
               <p className="text-xs text-muted-foreground">{t("pricing.monthlyDesc")}</p>
             </CardContent>
@@ -61,7 +63,7 @@ const Pricing = () => {
                 {t("sub.yearlyPlan")}
               </p>
               <p className="font-display text-3xl">
-                95,99€<span className="text-sm text-muted-foreground">{t("sub.year")}</span>
+                {prices.yearly}<span className="text-sm text-muted-foreground">{t("sub.year")}</span>
               </p>
               <p className="text-xs text-primary">{t("sub.perMonthEquivalent")}</p>
             </CardContent>
@@ -86,7 +88,7 @@ const Pricing = () => {
         </Card>
 
         <div className="space-y-3 text-center">
-          <Link to={user ? "/subscription" : "/auth"}>
+          <Link to={user ? "/subscription" : "/auth?mode=signup"}>
             <Button size="lg" className="w-full md:w-auto shadow-glow">
               {user ? t("pricing.subscribeNow") : t("pricing.getStarted")}
             </Button>
@@ -95,13 +97,7 @@ const Pricing = () => {
           <div className="rounded-lg border border-border/60 bg-muted/30 p-3 text-[11px] leading-relaxed text-muted-foreground space-y-1.5 text-left">
             <p className="font-semibold text-foreground">{t("pricing.disclosureTitle")}</p>
             <p>
-              {Capacitor.getPlatform() === "ios"
-                ? t("pricing.disclosure")
-                    .replace(/Pagamentos web processados pela Paddle\.com \(Comerciante Registado\)\.\s?/g, "Pagamentos processados pela App Store. ")
-                    .replace(/Web payments are processed by Paddle\.com \(Merchant of Record\)\.\s?/g, "Payments are processed by the App Store. ")
-                    .replace(/Garantia de reembolso de 30 dias para compras web\./g, "Reembolsos geridos pela App Store conforme as políticas da Apple.")
-                    .replace(/30-day money-back guarantee on web purchases\./g, "Refunds are handled by the App Store under Apple's policies.")
-                : t("pricing.disclosure")}
+              {t(Capacitor.getPlatform() === "ios" ? "pricing.disclosureIos" : "pricing.disclosure", prices)}
             </p>
             <p className="pt-1">
               <Link to="/terms" className="underline hover:text-foreground">

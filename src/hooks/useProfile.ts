@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
+import type { Tables } from "@/integrations/supabase/types";
 
 // Compute the "live" current streak. The DB only updates current_streak when
 // a session is completed, so a user who skips a day still shows their old
@@ -45,4 +46,12 @@ export function useInvalidateProfile() {
   const qc = useQueryClient();
   const { user } = useAuth();
   return () => qc.invalidateQueries({ queryKey: ["profile", user?.id] });
+}
+
+/** Guarda já no ecrã o que foi gravado, sem esperar por uma nova leitura. */
+export function useSetProfile() {
+  const qc = useQueryClient();
+  const { user } = useAuth();
+  return (changes: Partial<Tables<"profiles">>) =>
+    qc.setQueryData(["profile", user?.id], (old: Tables<"profiles"> | null | undefined) => (old ? { ...old, ...changes } : old));
 }

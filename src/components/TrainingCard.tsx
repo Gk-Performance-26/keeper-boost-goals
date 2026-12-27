@@ -1,86 +1,80 @@
 import { Link } from "react-router-dom";
-import { Clock, Lock } from "lucide-react";
+import { Check, Clock, Lock } from "lucide-react";
 import { CategoryIcon } from "./CategoryIcon";
 import { cn } from "@/lib/utils";
-import { useTranslatedTexts } from "@/hooks/useTranslatedTexts";
+import { categoryLabel } from "@/lib/labels";
+import type { CatalogTraining } from "@/lib/catalog";
+import { useTranslatedText } from "@/hooks/useTranslatedTexts";
 import { useLanguage } from "@/contexts/LanguageContext";
 
 interface Props {
-  id: string;
-  title: string;
-  level: string;
-  duration: number;
-  xp: number;
-  categoryName?: string;
-  categoryIcon?: string;
-  categoryColorToken?: string;
-  isPremium?: boolean;
-  locked?: boolean;
+  training: CatalogTraining;
+  /** Mostra um visto: já foi feito (usado no plano da semana). */
+  done?: boolean;
 }
 
-export function TrainingCard({
-  id,
-  title,
-  level,
-  duration,
-  xp,
-  categoryName,
-  categoryIcon,
-  categoryColorToken,
-  isPremium,
-  locked,
-}: Props) {
+export function TrainingCard({ training, done }: Props) {
   const { t } = useLanguage();
-  const [tTitle, tCategory] = useTranslatedTexts([title, categoryName]);
-  const to = locked ? "/subscription" : `/trainings/${id}`;
+  const title = useTranslatedText(training.title);
+  const { locked } = training;
+  const color = training.category_color_token || "primary";
 
   return (
     <Link
-      to={to}
+      to={locked ? "/subscription" : `/trainings/${training.id}`}
       className={cn(
-        "group relative block overflow-hidden rounded-2xl border p-4 shadow-card transition",
+        "group relative block overflow-hidden rounded-2xl border p-3 shadow-card transition gradient-card",
         locked
-          ? "border-primary/30 gradient-card hover:border-primary/60"
-          : "border-border/60 gradient-card hover:border-primary/40 hover:shadow-glow",
+          ? "border-primary/30 hover:border-primary/60"
+          : "border-border/60 hover:border-primary/40 hover:shadow-glow",
       )}
     >
-      {isPremium && (
-        <span className="absolute right-2 top-2 inline-flex items-center gap-1 rounded-full bg-primary/20 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-primary">
-          {locked && <Lock className="h-2.5 w-2.5" />}
-          Premium
-        </span>
-      )}
-      <div className="flex items-start gap-3">
+      <div className="flex items-center gap-3">
         <div
-          className={cn(
-            "flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-xl",
-            locked && "opacity-60",
-          )}
-          style={{
-            backgroundColor: `hsl(var(--${categoryColorToken || "primary"}) / 0.18)`,
-            color: `hsl(var(--${categoryColorToken || "primary"}))`,
-          }}
+          className="relative flex h-20 w-20 flex-shrink-0 items-center justify-center overflow-hidden rounded-xl"
+          style={{ backgroundColor: `hsl(var(--${color}) / 0.18)`, color: `hsl(var(--${color}))` }}
         >
-          {locked ? (
-            <Lock className="h-5 w-5" />
+          {training.thumbnail_url ? (
+            <img
+              src={training.thumbnail_url}
+              alt=""
+              loading="lazy"
+              decoding="async"
+              className={cn("h-full w-full object-cover", locked && "opacity-40")}
+            />
           ) : (
-            <CategoryIcon name={categoryIcon || "Target"} className="h-6 w-6" />
+            !locked && <CategoryIcon name={training.category_icon || "Target"} className="h-7 w-7" />
+          )}
+          {locked && <Lock className="absolute h-6 w-6 text-foreground" />}
+          {done && !locked && (
+            <span className="absolute inset-0 flex items-center justify-center bg-background/60">
+              <Check className="h-8 w-8 text-primary" />
+            </span>
           )}
         </div>
         <div className="min-w-0 flex-1">
-          <p className="text-[11px] uppercase tracking-wider text-muted-foreground">{tCategory || categoryName}</p>
-          <h3 className={cn("truncate font-display text-base font-bold", locked && "opacity-80")}>{tTitle || title}</h3>
+          <div className="flex items-start justify-between gap-2">
+            <p className="text-[11px] uppercase tracking-wider text-muted-foreground">
+              {categoryLabel(t, training.category_slug, training.category_name)}
+            </p>
+            {training.is_premium && (
+              <span className="flex-shrink-0 rounded-full bg-primary/20 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-primary">
+                {t("trainings.premium")}
+              </span>
+            )}
+          </div>
+          <h3 className={cn("line-clamp-2 font-display text-base font-bold leading-snug", locked && "opacity-80")}>
+            {title || training.title}
+          </h3>
           <div className="mt-1.5 flex items-center gap-3 text-xs text-muted-foreground">
             <span className="flex items-center gap-1">
               <Clock className="h-3 w-3" />
-              {duration} min
+              {training.duration_minutes} {t("common.minutesShort")}
             </span>
-            <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] capitalize">{level}</span>
+            <span className="rounded-full bg-muted px-2 py-0.5 text-[10px]">{t(`level.${training.level}`)}</span>
           </div>
           {locked && (
-            <p className="mt-2 text-[11px] font-semibold text-primary">
-              {t("training.unlockWithPremium")} →
-            </p>
+            <p className="mt-1.5 text-[11px] font-semibold text-primary">{t("training.unlockWithPremium")} →</p>
           )}
         </div>
       </div>

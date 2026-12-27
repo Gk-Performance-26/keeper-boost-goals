@@ -14,23 +14,39 @@ import { useSubscription } from "@/hooks/useSubscription";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { toast } from "sonner";
 import { ProfileDetailsDialog } from "@/components/ProfileDetailsDialog";
+import { ReminderSettings } from "@/components/ReminderSettings";
+import { ageLabel } from "@/lib/labels";
+import { webPrice } from "@/lib/pricing";
+import { hasEntitlement, initRevenueCat, isNativePurchasesSupported, PurchaseError, restorePurchases } from "@/lib/revenuecat";
+import { waitForActivation } from "@/lib/storeSubscription";
 
 const Profile = () => {
   const { user, signOut } = useAuth();
   const { data: profile } = useProfile();
   const { data: isAdmin } = useIsAdmin();
-  const { isActive: hasSub, hasPaidSub, refetch: refetchSub } = useSubscription();
-  const { t } = useLanguage();
+  const { isActive: hasSub, refetch: refetchSub } = useSubscription();
+  const { t, lang } = useLanguage();
+  const isNative = isNativePurchasesSupported();
   const [restoring, setRestoring] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
 
   const handleRestorePurchases = async () => {
     setRestoring(true);
     try {
-      await refetchSub();
+      // Pergunta mesmo à loja se há uma compra desta conta.
+      await initRevenueCat(user!.id);
+      if (!hasEntitlement(await restorePurchases())) {
+        toast.info(t("profile.restoreNone"));
+        return;
+      }
+      if (!(await waitForActivation(async () => (await refetchSub()).data))) {
+        toast.info(t("sub.activationSlow"), { duration: 10000 });
+        return;
+      }
       toast.success(t("profile.restoreSuccess"));
     } catch (e) {
-      toast.error(t("profile.restoreError") + (e instanceof Error ? e.message : ""));
+      console.error(e);
+      toast.error(e instanceof PurchaseError ? t(e.message) : t("profile.restoreError") + t("auth.somethingWrong"));
     } finally {
       setRestoring(false);
     }
@@ -49,8 +65,8 @@ const Profile = () => {
         </Avatar>
         <div className="flex flex-col items-center gap-2">
           <h1 className="font-display text-2xl">{profile.display_name ?? t("profile.fallbackName")}</h1>
-          <p className="text-sm text-muted-foreground capitalize">
-            {t(`level.${profile.experience_level}`)} · {profile.age_group ?? "—"}
+          <p className="text-sm text-muted-foreground">
+            {t(`level.${profile.experience_level}`)} · {ageLabel(t, profile.age_group)}
           </p>
           {profile.bio && <p className="max-w-full whitespace-pre-wrap break-words text-sm text-muted-foreground [overflow-wrap:anywhere]">{profile.bio}</p>}
           <Button variant="outline" size="sm" onClick={() => setDetailsOpen(true)}>
@@ -67,14 +83,14 @@ const Profile = () => {
                 className="bg-gradient-to-r from-primary to-primary/80 text-primary-foreground shadow-glow hover:from-primary/90 hover:to-primary/70 px-6"
               >
                 <Crown className="h-4 w-4" />
-                {t("profile.becomePremium")}
+                {isNative ? t("profile.becomePremiumShort") : t("profile.becomePremium", { price: webPrice("monthly", lang) })}
               </Button>
             </Link>
           )}
         </div>
       </header>
       <ProfileDetailsDialog open={detailsOpen} onOpenChange={setDetailsOpen}
-        avatarUrl={profile.avatar_url} bio={profile.bio}
+        name={profile.display_name} avatarUrl={profile.avatar_url} bio={profile.bio}
         initial={(profile.display_name ?? user?.email ?? "?").slice(0, 1).toUpperCase()} />
 
       <Card className="gradient-card border-border/60">
@@ -97,16 +113,18 @@ const Profile = () => {
         </Card>
       )}
 
+      <ReminderSettings />
+
       <div className="space-y-2">
         {hasSub && (
-          <Link to="/subscription">
+          <Link to="/subscription" className="block">
             <Button variant="outline" className="w-full justify-start">
               <Crown className="h-4 w-4" />
               {t("profile.managePremium")}
             </Button>
           </Link>
         )}
-        <Link to="/onboarding">
+        <Link to="/onboarding" className="block">
           <Button variant="outline" className="w-full justify-start">
             <Settings className="h-4 w-4" /> {t("profile.editProfile")}
           </Button>
@@ -116,32 +134,34 @@ const Profile = () => {
             <MessageSquare className="h-4 w-4" /> {t("profile.feedback")}
           </Button>
         </FeedbackDialog>
-        <Button
-          variant="outline"
-          className="w-full justify-start"
-          onClick={handleRestorePurchases}
-          disabled={restoring}
-        >
-          {restoring ? <Loader2 className="h-4 w-4 animate-spin" /> : <RotateCw className="h-4 w-4" />}
-          {t("profile.restorePurchases")}
-        </Button>
-        <Link to="/privacy">
+        {isNative && (
+          <Button
+            variant="outline"
+            className="w-full justify-start"
+            onClick={handleRestorePurchases}
+            disabled={restoring}
+          >
+            {restoring ? <Loader2 className="h-4 w-4 animate-spin" /> : <RotateCw className="h-4 w-4" />}
+            {t("profile.restorePurchases")}
+          </Button>
+        )}
+        <Link to="/privacy" className="block">
           <Button variant="outline" className="w-full justify-start">
             <Shield className="h-4 w-4" /> {t("profile.privacy")}
           </Button>
         </Link>
-        <Link to="/terms">
+        <Link to="/terms" className="block">
           <Button variant="outline" className="w-full justify-start">
             <FileText className="h-4 w-4" /> {t("profile.terms")}
           </Button>
         </Link>
-        <Link to="/refund">
+        <Link to="/refund" className="block">
           <Button variant="outline" className="w-full justify-start">
             <FileText className="h-4 w-4" /> {t("pricing.refundPolicy")}
           </Button>
         </Link>
         {isAdmin && (
-          <Link to="/admin">
+          <Link to="/admin" className="block">
             <Button variant="outline" className="w-full justify-start">
               <ShieldCheck className="h-4 w-4" /> {t("profile.admin")}
             </Button>

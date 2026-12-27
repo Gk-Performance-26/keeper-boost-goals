@@ -14,7 +14,7 @@ export async function initializePaddle() {
   if (paddleInitialized) return;
 
   if (!clientToken) {
-    throw new Error("VITE_PAYMENTS_CLIENT_TOKEN não está definido");
+    throw new Error("VITE_PAYMENTS_CLIENT_TOKEN is not set");
   }
 
   return new Promise<void>((resolve, reject) => {
@@ -38,7 +38,7 @@ export async function getPaddlePriceId(priceId: string): Promise<string> {
     body: { priceId, environment },
   });
   if (error || !data?.paddleId) {
-    throw new Error(`Falha a resolver preço: ${priceId}`);
+    throw new Error(`Could not resolve price: ${priceId}`);
   }
   return data.paddleId;
 }

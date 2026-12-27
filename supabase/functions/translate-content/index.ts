@@ -1,5 +1,10 @@
 // Edge function: translate an array of short texts using Lovable AI Gateway.
 // Auto-detects each text's source language and translates to the requested target.
+//
+// Each translation is stored once in `content_translations`, so the AI is only
+// called the first time a text is needed — not once per phone.
+
+import { createClient } from "npm:@supabase/supabase-js@2";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -12,71 +17,28 @@ const LANG_NAMES: Record<string, string> = {
   en: "English",
 };
 
-Deno.serve(async (req) => {
-  if (req.method === "OPTIONS") {
-    return new Response(null, { headers: corsHeaders });
-  }
+// Input size limits to prevent AI credit exhaustion abuse.
+const MAX_TEXTS = 50;
+const MAX_TEXT_LEN = 500;
 
-  try {
-    // Require an authenticated caller — prevents anonymous abuse of AI credits.
-    const authHeader = req.headers.get("Authorization");
-    if (!authHeader || !authHeader.startsWith("Bearer ")) {
-      return new Response(JSON.stringify({ error: "Unauthorized" }), {
-        status: 401,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { ...corsHeaders, "Content-Type": "application/json" },
+  });
 
-    const { createClient } = await import("jsr:@supabase/supabase-js@2");
-    const userClient = createClient(
-      Deno.env.get("SUPABASE_URL")!,
-      Deno.env.get("SUPABASE_ANON_KEY")!,
-      { global: { headers: { Authorization: authHeader } } },
-    );
-    const token = authHeader.replace("Bearer ", "");
-    const { data: claimsData, error: authError } = await userClient.auth.getClaims(token);
-    if (authError || !claimsData?.claims) {
-      return new Response(JSON.stringify({ error: "Unauthorized" }), {
-        status: 401,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
+async function sha256(text: string): Promise<string> {
+  const bytes = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)));
+  return Array.from(bytes).map((b) => b.toString(16).padStart(2, "0")).join("");
+}
 
-    const { texts, target } = await req.json();
+/** Pede as traduções à IA. Devolve null se não for possível (sem créditos, limite, erro). */
+async function translateWithAi(texts: string[], target: string): Promise<{ translations: string[] | null; status: number }> {
+  const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
+  if (!LOVABLE_API_KEY) throw new Error("LOVABLE_API_KEY not configured");
 
-    if (!Array.isArray(texts) || texts.length === 0) {
-      return new Response(JSON.stringify({ translations: [] }), {
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
-    if (typeof target !== "string" || !LANG_NAMES[target]) {
-      return new Response(JSON.stringify({ error: "Invalid target language" }), {
-        status: 400,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
-
-    // Input size limits to prevent AI credit exhaustion abuse.
-    const MAX_TEXTS = 50;
-    const MAX_TEXT_LEN = 500;
-    if (texts.length > MAX_TEXTS) {
-      return new Response(
-        JSON.stringify({ error: `Too many texts (max ${MAX_TEXTS})` }),
-        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } },
-      );
-    }
-    if (texts.some((t) => typeof t !== "string" || t.length > MAX_TEXT_LEN)) {
-      return new Response(
-        JSON.stringify({ error: `Each text must be a string up to ${MAX_TEXT_LEN} chars` }),
-        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } },
-      );
-    }
-
-    const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
-    if (!LOVABLE_API_KEY) throw new Error("LOVABLE_API_KEY not configured");
-
-    const targetName = LANG_NAMES[target];
-    const systemPrompt = `You are a professional translator for a goalkeeper training app.
+  const targetName = LANG_NAMES[target];
+  const systemPrompt = `You are a professional translator for a goalkeeper training app.
 For each input string:
 1. Auto-detect its source language.
 2. If it is ALREADY in ${targetName}, return it unchanged.
@@ -89,90 +51,135 @@ Rules:
 - Do NOT add explanations or quotes around translations.
 - Return ONLY a JSON array of strings, in the SAME order as the input, with the same length.`;
 
-    const userPrompt = JSON.stringify(texts);
-
-    const aiRes = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${LOVABLE_API_KEY}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        model: "google/gemini-2.5-flash",
-        messages: [
-          { role: "system", content: systemPrompt },
-          { role: "user", content: userPrompt },
-        ],
-        tools: [
-          {
-            type: "function",
-            function: {
-              name: "return_translations",
-              description: "Return an ordered array of translated strings.",
-              parameters: {
-                type: "object",
-                properties: {
-                  translations: {
-                    type: "array",
-                    items: { type: "string" },
-                  },
-                },
-                required: ["translations"],
-                additionalProperties: false,
-              },
+  const aiRes = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${LOVABLE_API_KEY}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      model: "google/gemini-2.5-flash",
+      messages: [
+        { role: "system", content: systemPrompt },
+        { role: "user", content: JSON.stringify(texts) },
+      ],
+      tools: [
+        {
+          type: "function",
+          function: {
+            name: "return_translations",
+            description: "Return an ordered array of translated strings.",
+            parameters: {
+              type: "object",
+              properties: { translations: { type: "array", items: { type: "string" } } },
+              required: ["translations"],
+              additionalProperties: false,
             },
           },
-        ],
-        tool_choice: { type: "function", function: { name: "return_translations" } },
-      }),
+        },
+      ],
+      tool_choice: { type: "function", function: { name: "return_translations" } },
+    }),
+  });
+
+  if (!aiRes.ok) {
+    console.error("AI gateway error:", aiRes.status, await aiRes.text());
+    return { translations: null, status: aiRes.status };
+  }
+
+  const data = await aiRes.json();
+  const args = data.choices?.[0]?.message?.tool_calls?.[0]?.function?.arguments;
+  try {
+    const translations = JSON.parse(args ?? "{}").translations;
+    if (Array.isArray(translations) && translations.length === texts.length) {
+      return { translations, status: 200 };
+    }
+    console.warn("Translation count mismatch");
+  } catch (e) {
+    console.error("Failed to parse tool arguments:", e);
+  }
+  return { translations: null, status: 500 };
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") {
+    return new Response(null, { headers: corsHeaders });
+  }
+
+  try {
+    // Require an authenticated caller — prevents anonymous abuse of AI credits.
+    const authHeader = req.headers.get("Authorization");
+    if (!authHeader || !authHeader.startsWith("Bearer ")) {
+      return json({ error: "Unauthorized" }, 401);
+    }
+    const userClient = createClient(
+      Deno.env.get("SUPABASE_URL")!,
+      Deno.env.get("SUPABASE_ANON_KEY")!,
+      { global: { headers: { Authorization: authHeader } } },
+    );
+    const { data: claimsData, error: authError } = await userClient.auth.getClaims(authHeader.replace("Bearer ", ""));
+    if (authError || !claimsData?.claims) {
+      return json({ error: "Unauthorized" }, 401);
+    }
+
+    const { texts, target } = await req.json();
+    if (!Array.isArray(texts) || texts.length === 0) return json({ translations: [] });
+    if (typeof target !== "string" || !LANG_NAMES[target]) return json({ error: "Invalid target language" }, 400);
+    if (texts.length > MAX_TEXTS) return json({ error: `Too many texts (max ${MAX_TEXTS})` }, 400);
+    if (texts.some((t) => typeof t !== "string" || t.length > MAX_TEXT_LEN)) {
+      return json({ error: `Each text must be a string up to ${MAX_TEXT_LEN} chars` }, 400);
+    }
+
+    const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+
+    // 1) What we already know
+    const hashes = await Promise.all((texts as string[]).map(sha256));
+    const known = new Map<string, string>();
+    const { data: stored, error: readError } = await admin
+      .from("content_translations")
+      .select("source_hash, translated_text")
+      .eq("target_lang", target)
+      .in("source_hash", Array.from(new Set(hashes)));
+    if (readError) console.error("content_translations read failed:", readError.message);
+    for (const row of stored ?? []) known.set(row.source_hash, row.translated_text);
+
+    // 2) Only the new texts go to the AI
+    const missing = new Map<string, string>();
+    (texts as string[]).forEach((text, i) => {
+      if (text.trim() && !known.has(hashes[i])) missing.set(hashes[i], text);
     });
 
-    if (!aiRes.ok) {
-      if (aiRes.status === 429) {
-        return new Response(
-          JSON.stringify({ error: "Rate limit exceeded, try again later." }),
-          { status: 429, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+    let aiStatus = 200;
+    if (missing.size > 0) {
+      const keys = Array.from(missing.keys());
+      const result = await translateWithAi(keys.map((k) => missing.get(k)!), target);
+      aiStatus = result.status;
+      if (result.translations) {
+        keys.forEach((k, i) => known.set(k, result.translations![i]));
+        const { error: saveError } = await admin.from("content_translations").upsert(
+          keys.map((k, i) => ({
+            target_lang: target,
+            source_hash: k,
+            source_text: missing.get(k)!,
+            translated_text: result.translations![i],
+          })),
+          { onConflict: "target_lang,source_hash", ignoreDuplicates: true },
         );
-      }
-      if (aiRes.status === 402) {
-        return new Response(
-          JSON.stringify({ error: "AI credits exhausted." }),
-          { status: 402, headers: { ...corsHeaders, "Content-Type": "application/json" } },
-        );
-      }
-      const t = await aiRes.text();
-      console.error("AI gateway error:", aiRes.status, t);
-      return new Response(JSON.stringify({ error: "AI gateway error" }), {
-        status: 500,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
-
-    const data = await aiRes.json();
-    const toolCall = data.choices?.[0]?.message?.tool_calls?.[0];
-    let translations: string[] = [];
-    if (toolCall?.function?.arguments) {
-      try {
-        const parsed = JSON.parse(toolCall.function.arguments);
-        translations = parsed.translations ?? [];
-      } catch (e) {
-        console.error("Failed to parse tool arguments:", e);
+        if (saveError) console.error("content_translations save failed:", saveError.message);
       }
     }
 
-    if (translations.length !== texts.length) {
-      console.warn("Translation count mismatch, returning originals");
-      translations = texts;
+    // Nothing to show at all: report the AI problem, as before.
+    if (aiStatus !== 200 && known.size === 0) {
+      if (aiStatus === 429) return json({ error: "Rate limit exceeded, try again later." }, 429);
+      if (aiStatus === 402) return json({ error: "AI credits exhausted." }, 402);
+      return json({ error: "AI gateway error" }, 500);
     }
 
-    return new Response(JSON.stringify({ translations }), {
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
-    });
+    // null = not translated yet; the app keeps the original text and asks again next time.
+    return json({ translations: hashes.map((h, i) => known.get(h) ?? ((texts[i] as string).trim() ? null : texts[i])) });
   } catch (e) {
     console.error("translate-content error:", e);
-    return new Response(
-      JSON.stringify({ error: "An internal error occurred" }),
-      { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } },
-    );
+    return json({ error: "An internal error occurred" }, 500);
   }
 });

@@ -14,14 +14,32 @@ import { Loader2 } from "lucide-react";
 import gkLogo from "@/assets/gk-logo.jpg";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
+import { ForgotPasswordDialog } from "@/components/ForgotPasswordDialog";
 import { PrivacyPolicyContent } from "@/components/PrivacyPolicyContent";
 import { TermsContent } from "@/components/TermsContent";
 import { lovable } from "@/integrations/lovable";
 import { isNativePlatform, nativeSignInWithOAuth } from "@/lib/nativeAuth";
 
+/** Os erros de login chegam em inglês: os mais comuns são traduzidos. */
+const AUTH_ERRORS: [RegExp, string][] = [
+  [/invalid login credentials/i, "auth.wrongCredentials"],
+  [/already (been )?registered/i, "auth.emailTaken"],
+  [/email not confirmed/i, "auth.confirmFirst"],
+  [/rate limit|too many|for security purposes/i, "auth.tooMany"],
+];
+
+function authErrorText(err: unknown, t: (key: string) => string): string {
+  const message = err instanceof Error ? err.message : "";
+  const known = AUTH_ERRORS.find(([pattern]) => pattern.test(message));
+  return known ? t(known[1]) : message || t("auth.somethingWrong");
+}
+
 const Auth = () => {
   const { user, loading, signOut } = useAuth();
-  const [mode, setMode] = useState<"signin" | "signup">("signin");
+  const [searchParams] = useSearchParams();
+  const requestedMode = searchParams.get("mode");
+  const [mode, setMode] = useState<"signin" | "signup">(requestedMode === "signup" ? "signup" : "signin");
+  const [forgotOpen, setForgotOpen] = useState(requestedMode === "forgot");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [displayName, setDisplayName] = useState("");
@@ -33,13 +51,12 @@ const Auth = () => {
   const { toast } = useToast();
   const navigate = useNavigate();
   const { t } = useLanguage();
-  const [searchParams] = useSearchParams();
   const forceSwitch = searchParams.get("switch") === "1";
 
   const schema = z.object({
-    email: z.string().trim().email(t("auth.email")).max(255),
-    password: z.string().min(6).max(72),
-    displayName: z.string().trim().min(2).max(40).optional(),
+    email: z.string().trim().email(t("auth.invalidEmail")).max(255),
+    password: z.string().min(6, t("auth.shortPassword")).max(72),
+    displayName: z.string().trim().min(2, t("auth.shortName")).max(40).optional(),
   });
 
   // If a user is already signed in and they did NOT explicitly ask to switch
@@ -81,7 +98,7 @@ const Auth = () => {
     setSubmitting(true);
     try {
       if (mode === "signup") {
-        const { error } = await supabase.auth.signUp({
+        const { data, error } = await supabase.auth.signUp({
           email,
           password,
           options: {
@@ -90,6 +107,12 @@ const Auth = () => {
           },
         });
         if (error) throw error;
+        // Sem sessão = falta confirmar o email; sem este aviso a pessoa ficava perdida no login.
+        if (!data.session) {
+          toast({ title: t("auth.welcome"), description: t("auth.checkInbox") });
+          setMode("signin");
+          return;
+        }
         toast({ title: t("auth.welcome"), description: t("auth.welcomeDesc") });
         navigate("/onboarding");
       } else {
@@ -98,8 +121,7 @@ const Auth = () => {
         navigate("/");
       }
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : t("auth.somethingWrong");
-      toast({ title: t("auth.error"), description: msg, variant: "destructive" });
+      toast({ title: t("auth.error"), description: authErrorText(err, t), variant: "destructive" });
     } finally {
       setSubmitting(false);
     }
@@ -197,7 +219,7 @@ const Auth = () => {
   }
 
   return (
-    <div className="relative mx-auto flex min-h-screen w-full max-w-md flex-col items-center justify-center px-5 py-10">
+    <div className="relative mx-auto flex min-h-screen w-full max-w-md flex-col items-center justify-center px-5 pt-10 pb-24">
       <div className="absolute right-4 top-4">
         <LanguageSwitcher />
       </div>
@@ -314,6 +336,15 @@ const Auth = () => {
                 autoComplete={mode === "signup" ? "new-password" : "current-password"}
                 maxLength={72}
               />
+              {mode === "signin" && (
+                <button
+                  type="button"
+                  onClick={() => setForgotOpen(true)}
+                  className="pt-1 text-sm text-primary underline-offset-2 hover:underline"
+                >
+                  {t("auth.forgot")}
+                </button>
+              )}
             </div>
 
             {mode === "signup" && (
@@ -380,6 +411,8 @@ const Auth = () => {
           {t("pricing.refundPolicy")}
         </Link>
       </nav>
+
+      <ForgotPasswordDialog open={forgotOpen} onOpenChange={setForgotOpen} initialEmail={email} />
 
       <Dialog open={privacyOpen} onOpenChange={setPrivacyOpen}>
         <DialogContent className="max-h-[85vh] overflow-y-auto max-w-2xl">

@@ -1,106 +1,75 @@
 import { useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
+import { Navigate, useLocation, useNavigate, useParams } from "react-router-dom";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { useInvalidateProfile, useProfile } from "@/hooks/useProfile";
+import { useTrainingCatalog } from "@/hooks/useTrainingCatalog";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
 import { Slider } from "@/components/ui/slider";
 import { useToast } from "@/hooks/use-toast";
-import { Loader2, Star, Sparkles, Trophy } from "lucide-react";
-
-import { generateFeedback } from "@/lib/gamification";
+import { Award, Flame, Loader2, Sparkles, Star, Target, TrendingUp, Trophy } from "lucide-react";
 import { motion } from "framer-motion";
 import { cn } from "@/lib/utils";
+import { categoryLabel, labelOr } from "@/lib/labels";
+import { trainingTip } from "@/lib/tips";
+import { logUsage } from "@/lib/usage";
 import { useLanguage } from "@/contexts/LanguageContext";
+
+/** Resposta de complete_session. */
+interface Result {
+  xp_earned: number;
+  bonus_xp?: number;
+  current_streak: number;
+  level?: number;
+  level_up?: boolean;
+  new_badges?: { slug: string; name: string }[];
+  completed_goals?: { title: string; xp: number }[];
+  challenge?: {
+    current_count: number;
+    target_count: number;
+    xp_bonus: number;
+    just_completed: boolean;
+  } | null;
+}
 
 const CompleteSession = () => {
   const { id } = useParams();
+  const location = useLocation();
   const { user } = useAuth();
   const { data: profile } = useProfile();
+  const { data: catalog } = useTrainingCatalog();
   const invalidateProfile = useInvalidateProfile();
+  const queryClient = useQueryClient();
   const { toast } = useToast();
   const navigate = useNavigate();
-  const { t, lang } = useLanguage();
+  const { t } = useLanguage();
 
   const [notes, setNotes] = useState("");
   const [rating, setRating] = useState(4);
+  const [score, setScore] = useState<number | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const [feedback, setFeedback] = useState<string[] | null>(null);
-  const [xpGained, setXpGained] = useState(0);
+  const [result, setResult] = useState<Result | null>(null);
 
   const { data: training } = useQuery({
-    queryKey: ["training", id],
+    queryKey: ["training-summary", id],
     enabled: !!id,
     queryFn: async () => {
       const { data } = await supabase
         .from("trainings")
-        .select("*, categories(*)")
+        .select("id, title, level, xp_reward, category_id, categories(slug, name, color_token)")
         .eq("id", id!)
         .maybeSingle();
       return data;
     },
   });
 
-  const { data: categories } = useQuery({
-    queryKey: ["categories"],
-    queryFn: async () => {
-      const { data } = await supabase.from("categories").select("*").order("sort_order");
-      return data ?? [];
-    },
-  });
-
-  const [scores, setScores] = useState<Record<string, number>>({});
-
-  const setScore = (categoryId: string, value: number) => setScores((s) => ({ ...s, [categoryId]: value }));
-
-  const submit = async () => {
-    if (!user || !training || !profile) return;
-    setSubmitting(true);
-    try {
-      const skillScores = Object.entries(scores).map(([category_id, score]) => ({
-        category_id,
-        score,
-      }));
-
-      const { data, error } = await supabase.rpc("complete_session", {
-        _training_id: training.id,
-        _rating: rating,
-        _notes: notes || null,
-        _skill_scores: skillScores,
-      });
-      if (error) throw error;
-
-      const result = data as {
-        xp_earned: number;
-        current_streak: number;
-      } | null;
-
-      const tips = generateFeedback(
-        Object.fromEntries(
-          Object.entries(scores).map(([cid, s]) => {
-            const cat = categories?.find((c) => c.id === cid);
-            return [cat?.slug || cid, s];
-          }),
-        ),
-        lang,
-      );
-      setFeedback(tips);
-      setXpGained(result?.xp_earned ?? training.xp_reward);
-      invalidateProfile();
-      toast({
-        title: `+${result?.xp_earned ?? training.xp_reward} ${t("complete.xpEarned")} 🔥`,
-        description: `${t("complete.streakDays")}: ${result?.current_streak ?? profile.current_streak}d`,
-      });
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : t("complete.couldNotSave");
-      toast({ title: t("complete.saveFailed"), description: msg, variant: "destructive" });
-    } finally {
-      setSubmitting(false);
-    }
-  };
+  // Só se chega aqui depois de fazer os exercícios.
+  if (!(location.state as { finished?: boolean } | null)?.finished) {
+    return <Navigate to={`/trainings/${id}`} replace />;
+  }
 
   if (!training) {
     return (
@@ -110,11 +79,53 @@ const CompleteSession = () => {
     );
   }
 
-  const trainingCategoryId = training.category_id;
+  const category = training.categories;
 
-  if (feedback) {
+  const submit = async () => {
+    if (!user || !profile) return;
+    setSubmitting(true);
+    try {
+      const { data, error } = await supabase.rpc("complete_session", {
+        _training_id: training.id,
+        _rating: rating,
+        _notes: notes || null,
+        _skill_scores: score !== null && training.category_id ? [{ category_id: training.category_id, score }] : [],
+      });
+      if (error) throw error;
+      setResult(data as unknown as Result);
+      logUsage("training_done", training.id);
+      invalidateProfile();
+      ["sessions", "skill-scores", "user-badges", "user-goals", "weekly-challenge", "leaderboard"].forEach((key) =>
+        queryClient.invalidateQueries({ queryKey: [key] }),
+      );
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : t("complete.couldNotSave");
+      toast({ title: t("complete.saveFailed"), description: msg, variant: "destructive" });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  if (result) {
+    const xp = result.xp_earned + (result.bonus_xp ?? 0);
+    const { challenge } = result;
+    const highlights = [
+      result.level_up && { icon: TrendingUp, text: t("complete.levelUp", { level: result.level ?? 1 }) },
+      ...(result.new_badges ?? []).map((b) => ({
+        icon: Award,
+        text: t("complete.newBadge", { name: labelOr(t, `badge.${b.slug}.name`, b.name) }),
+      })),
+      ...(result.completed_goals ?? []).map((g) => ({ icon: Target, text: t("complete.goalDone", { title: g.title, xp: g.xp }) })),
+      challenge && challenge.current_count > 0 && {
+        icon: Trophy,
+        text: challenge.just_completed
+          ? t("complete.challengeDone", { xp: challenge.xp_bonus })
+          : t("complete.challengeCount", { current: challenge.current_count, target: challenge.target_count }),
+      },
+    ].filter((h): h is { icon: typeof Award; text: string } => !!h);
+
     return (
-      <div className="space-y-6 px-5 pt-12">
+      <div className="space-y-6 px-5 pt-20 pb-6">
         <motion.div
           initial={{ scale: 0.5, opacity: 0 }}
           animate={{ scale: 1, opacity: 1 }}
@@ -125,23 +136,43 @@ const CompleteSession = () => {
             <Trophy className="h-12 w-12 text-primary-foreground" />
           </div>
           <h1 className="font-display text-3xl">{t("complete.sessionComplete")}</h1>
-          <p className="text-2xl font-bold text-gradient-primary">+{xpGained} XP</p>
+          <p className="text-2xl font-bold text-gradient-primary">+{xp} XP</p>
+          <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
+            <Flame className="h-4 w-4 text-secondary" /> {t("complete.streakDays")}: {result.current_streak}d
+          </p>
+          {result.xp_earned === 0 && <p className="text-sm text-muted-foreground">{t("complete.already")}</p>}
         </motion.div>
+
+        {highlights.length > 0 && (
+          <Card className="gradient-card border-primary/40">
+            <CardContent className="space-y-3 p-4">
+              {highlights.map(({ icon: Icon, text }) => (
+                <p key={text} className="flex items-center gap-3 text-sm font-semibold">
+                  <Icon className="h-5 w-5 flex-shrink-0 text-primary" /> {text}
+                </p>
+              ))}
+            </CardContent>
+          </Card>
+        )}
+
         <Card className="gradient-card border-border/60">
           <CardContent className="space-y-2 p-4">
             <p className="text-xs font-semibold uppercase tracking-wider text-primary">{t("complete.coachFeedback")}</p>
-            {feedback.map((tip, i) => (
-              <p key={i} className="text-sm">
-                • {tip}
-              </p>
-            ))}
+            <p className="text-sm">
+              {trainingTip(
+                { id: training.id, level: training.level, category_slug: category?.slug, category_name: category?.name },
+                score,
+                catalog ?? [],
+                t,
+              )}
+            </p>
           </CardContent>
         </Card>
         <div className="flex gap-3">
-          <Button className="flex-1" variant="outline" onClick={() => navigate("/progress")}>
+          <Button className="flex-1" variant="outline" onClick={() => navigate("/progress", { replace: true })}>
             {t("complete.seeProgress")}
           </Button>
-          <Button className="flex-1 shadow-glow" onClick={() => navigate("/")}>
+          <Button className="flex-1 shadow-glow" onClick={() => navigate("/", { replace: true })}>
             {t("complete.doneBtn")}
           </Button>
         </div>
@@ -161,7 +192,7 @@ const CompleteSession = () => {
           <p className="text-sm font-semibold">{t("complete.overallFeel")}</p>
           <div className="flex justify-between">
             {[1, 2, 3, 4, 5].map((n) => (
-              <button key={n} onClick={() => setRating(n)} className="p-1">
+              <button key={n} type="button" onClick={() => setRating(n)} className="p-1" aria-label={`${n}/5`} aria-pressed={n === rating}>
                 <Star
                   className={cn(
                     "h-8 w-8 transition",
@@ -174,42 +205,36 @@ const CompleteSession = () => {
         </CardContent>
       </Card>
 
-      <Card className="gradient-card border-border/60">
-        <CardContent className="space-y-4 p-4">
-          <p className="text-sm font-semibold">
-            {t("complete.rateYourself")} <span className="text-muted-foreground">{t("complete.scale")}</span>
-          </p>
-          {(categories ?? [])
-            .sort((a, b) => (a.id === trainingCategoryId ? -1 : b.id === trainingCategoryId ? 1 : 0))
-            .map((c) => {
-              const v = scores[c.id] ?? 5;
-              return (
-                <div key={c.id} className="space-y-1.5">
-                  <div className="flex items-center justify-between text-sm">
-                    <span className="font-medium">{c.name}</span>
-                    <span
-                      className="font-display font-bold"
-                      style={{ color: `hsl(var(--${c.color_token}))` }}
-                    >
-                      {v}
-                    </span>
-                  </div>
-                  <Slider
-                    value={[v]}
-                    onValueChange={([val]) => setScore(c.id, val)}
-                    min={0}
-                    max={10}
-                    step={1}
-                  />
-                </div>
-              );
-            })}
-        </CardContent>
-      </Card>
+      {category && (
+        <Card className="gradient-card border-border/60">
+          <CardContent className="space-y-4 p-4">
+            <div className="flex items-start justify-between gap-3">
+              <p className="text-sm font-semibold">
+                {t("complete.rateCategory", { category: categoryLabel(t, category.slug, category.name).toLowerCase() })}{" "}
+                <span className="text-muted-foreground">{t("complete.scale")}</span>
+              </p>
+              <span className="font-display text-xl font-bold leading-none" style={{ color: `hsl(var(--${category.color_token}))` }}>
+                {score ?? "–"}
+              </span>
+            </div>
+            <Slider
+              value={[score ?? 5]}
+              onValueChange={([value]) => setScore(value)}
+              min={0}
+              max={10}
+              step={1}
+              className={cn(score === null && "opacity-50")}
+              aria-label={categoryLabel(t, category.slug, category.name)}
+            />
+          </CardContent>
+        </Card>
+      )}
 
       <Card className="gradient-card border-border/60">
         <CardContent className="space-y-2 p-4">
-          <p className="text-sm font-semibold">{t("complete.notes")}</p>
+          <p className="text-sm font-semibold">
+            {t("complete.notes")} <span className="font-normal text-muted-foreground">({t("common.optional").toLowerCase()})</span>
+          </p>
           <Textarea
             value={notes}
             onChange={(e) => setNotes(e.target.value.slice(0, 500))}
@@ -225,7 +250,7 @@ const CompleteSession = () => {
           <Loader2 className="h-4 w-4 animate-spin" />
         ) : (
           <>
-            <Sparkles className="h-4 w-4" /> {t("complete.submitEarn")} {training.xp_reward} {t("complete.xp")}
+            <Sparkles className="h-4 w-4" /> {t("complete.save")}
           </>
         )}
       </Button>

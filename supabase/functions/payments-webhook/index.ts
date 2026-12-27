@@ -1,5 +1,6 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { verifyWebhookAutoEnv, EventName, type PaddleEnv } from '../_shared/paddle.ts';
+import { paddleAccess } from '../_shared/paddleStatus.ts';
 
 const supabase = createClient(
   Deno.env.get('SUPABASE_URL')!,
@@ -61,17 +62,21 @@ async function handleSubscriptionCreated(data: any, env: PaddleEnv) {
   const item = items[0];
   const priceId = item.price.importMeta?.externalId || item.price.id;
 
-  await supabase.from('subscriptions').upsert({
+  const { error } = await supabase.from('subscriptions').upsert({
     user_id: userId,
+    provider: 'paddle',
+    store: null,
     paddle_subscription_id: id,
     paddle_customer_id: customerId,
     price_id: priceId,
-    status: status,
-    current_period_end: currentBillingPeriod?.endsAt,
+    ...paddleAccess(status, currentBillingPeriod),
+    cancel_at_period_end: false,
     updated_at: new Date().toISOString(),
   }, {
     onConflict: 'user_id',
   });
+  // Um erro aqui devolve 400 e a Paddle volta a enviar: o pagamento não se perde.
+  if (error) throw error;
 }
 
 async function handleSubscriptionUpdated(data: any, env: PaddleEnv) {
@@ -81,24 +86,28 @@ async function handleSubscriptionUpdated(data: any, env: PaddleEnv) {
   const priceId = item?.price?.importMeta?.externalId || item?.price?.id;
 
   const update: Record<string, unknown> = {
-    status: status,
-    current_period_end: currentBillingPeriod?.endsAt,
+    ...paddleAccess(status, currentBillingPeriod),
     cancel_at_period_end: scheduledChange?.action === 'cancel',
     updated_at: new Date().toISOString(),
   };
   if (priceId) update.price_id = priceId;
   if (customerId) update.paddle_customer_id = customerId;
 
-  await supabase.from('subscriptions')
+  const { error } = await supabase.from('subscriptions')
     .update(update)
-    .eq('paddle_subscription_id', id);
+    .eq('paddle_subscription_id', id)
+    .eq('provider', 'paddle');
+  if (error) throw error;
 }
 
 async function handleSubscriptionCanceled(data: any, env: PaddleEnv) {
-  await supabase.from('subscriptions')
+  const { error } = await supabase.from('subscriptions')
     .update({
       status: 'canceled',
+      billing_issue_at: null,
       updated_at: new Date().toISOString(),
     })
-    .eq('paddle_subscription_id', data.id);
+    .eq('paddle_subscription_id', data.id)
+    .eq('provider', 'paddle');
+  if (error) throw error;
 }

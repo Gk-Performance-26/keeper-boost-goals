@@ -1,5 +1,5 @@
-import { createClient } from "npm:@supabase/supabase-js@2";
-import { getPaddleClient, type PaddleEnv } from "../_shared/paddle.ts";
+import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
+import { getConnectionApiKey, getPaddleClient, type PaddleEnv } from "../_shared/paddle.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -7,6 +7,41 @@ const corsHeaders = {
     "authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version",
   "Content-Type": "application/json",
 };
+
+/**
+ * Cancela já a subscrição do site (Paddle), esteja ela no ambiente real ou no de testes.
+ * Só devolve false quando ela existe e não foi possível cancelá-la.
+ */
+async function cancelPaddleSubscription(subscriptionId: string): Promise<boolean> {
+  let failed = false;
+  for (const env of ["live", "sandbox"] as PaddleEnv[]) {
+    if (!getConnectionApiKey(env)) continue;
+    try {
+      const paddle = getPaddleClient(env);
+      const found = await paddle.subscriptions.get(subscriptionId);
+      if (!found) continue;
+      if (found.status !== "canceled") {
+        await paddle.subscriptions.cancel(subscriptionId, { effectiveFrom: "immediately" });
+      }
+      return true;
+    } catch (e: any) {
+      const notFound = /not.?found/i.test(`${e?.code ?? ""} ${e?.type ?? ""} ${e?.detail ?? ""} ${e?.message ?? ""}`);
+      if (notFound) continue;
+      console.error(`delete-account: paddle cancel failed (${env}):`, e);
+      failed = true;
+    }
+  }
+  return !failed;
+}
+
+/** Apaga as fotos de perfil guardadas na pasta da pessoa. */
+async function removeAvatars(admin: SupabaseClient<any, any, any>, userId: string) {
+  const { data: files, error } = await admin.storage.from("avatars").list(userId, { limit: 1000 });
+  if (error) return console.warn("delete-account: could not list avatars:", error.message);
+  if (!files?.length) return;
+  const { error: removeError } = await admin.storage.from("avatars").remove(files.map((f) => `${userId}/${f.name}`));
+  if (removeError) console.warn("delete-account: could not remove avatars:", removeError.message);
+}
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
@@ -29,36 +64,32 @@ Deno.serve(async (req) => {
       return new Response(JSON.stringify({ error: "Unauthorized" }), { status: 401, headers: corsHeaders });
     }
 
-    const body = await req.json().catch(() => ({}));
-    const rawEnv = (body.environment as string) || "sandbox";
-    if (rawEnv !== "sandbox" && rawEnv !== "live") {
-      return new Response(JSON.stringify({ error: "Invalid environment" }), { status: 400, headers: corsHeaders });
-    }
-    const env: PaddleEnv = rawEnv;
-
     // Service-role client to perform privileged deletions
     const admin = createClient(
       Deno.env.get("SUPABASE_URL")!,
       Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
     );
 
-    // 1) Best-effort cancel any active Paddle subscription
-    try {
-      const { data: sub } = await admin
-        .from("subscriptions")
-        .select("paddle_subscription_id, status")
-        .eq("user_id", user.id)
-        .maybeSingle();
+    // 1) Cancel the website (Paddle) subscription first. If that fails we stop here:
+    //    otherwise the person would keep paying for an account that no longer exists.
+    //    App Store / Google Play subscriptions can only be cancelled by the person in
+    //    the store — the app warns about that before calling this function.
+    const { data: sub, error: subErr } = await admin
+      .from("subscriptions")
+      .select("paddle_subscription_id, status, provider")
+      .eq("user_id", user.id)
+      .maybeSingle();
+    if (subErr) throw subErr;
 
-      if (sub?.paddle_subscription_id && sub.status !== "canceled") {
-        const paddle = getPaddleClient(env);
-        await paddle.subscriptions.cancel(sub.paddle_subscription_id, {
-          effectiveFrom: "immediately",
-        });
+    const paddleAlreadyOver = sub?.provider === "paddle" && sub.status === "canceled";
+    if (sub?.paddle_subscription_id && !paddleAlreadyOver) {
+      const cancelled = await cancelPaddleSubscription(sub.paddle_subscription_id);
+      if (!cancelled) {
+        return new Response(JSON.stringify({ error: "SUBSCRIPTION_CANCEL_FAILED" }), { status: 502, headers: corsHeaders });
       }
-    } catch (e) {
-      console.warn("delete-account: paddle cancel failed (continuing):", e);
     }
+
+    await removeAvatars(admin, user.id);
 
     // 2) Delete user-owned rows across tables (RLS bypassed via service role)
     const tables = [
@@ -67,6 +98,8 @@ Deno.serve(async (req) => {
       "completed_sessions",
       "user_challenge_progress",
       "user_goals",
+      "goal_rewards",
+      "usage_events",
       "user_badges",
       "user_roles",
       "subscriptions",

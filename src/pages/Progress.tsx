@@ -18,7 +18,11 @@ import { StreakBadge } from "@/components/StreakBadge";
 import { Award, Flame, Sparkles, Trophy } from "lucide-react";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { GoalsSection } from "@/components/GoalsSection";
-import { useTranslatedTexts } from "@/hooks/useTranslatedTexts";
+import { useSessions } from "@/hooks/useSessions";
+import { useTrainingCatalog } from "@/hooks/useTrainingCatalog";
+import { visibleBadges } from "@/lib/badges";
+import { categoryLabel, labelOr } from "@/lib/labels";
+import { cn } from "@/lib/utils";
 
 const Progress = () => {
   const { user } = useAuth();
@@ -39,23 +43,13 @@ const Progress = () => {
     },
   });
 
-  const { data: sessions } = useQuery({
-    queryKey: ["sessions", user?.id],
-    enabled: !!user,
-    queryFn: async () => {
-      const { data } = await supabase
-        .from("completed_sessions")
-        .select("completed_at, xp_earned, duration_minutes")
-        .eq("user_id", user!.id)
-        .order("completed_at", { ascending: false });
-      return data ?? [];
-    },
-  });
+  const { data: sessions } = useSessions();
+  const { data: catalog } = useTrainingCatalog();
 
   const { data: badges } = useQuery({
     queryKey: ["all-badges"],
     queryFn: async () => {
-      const { data } = await supabase.from("badges").select("*");
+      const { data } = await supabase.from("badges").select("*").order("created_at").order("requirement_value");
       return data ?? [];
     },
   });
@@ -74,11 +68,11 @@ const Progress = () => {
     if (!scores) return [];
     const map = new Map<string, { name: string; total: number; count: number }>();
     scores.forEach((s) => {
-      const name = s.categories?.name || "—";
-      const e = map.get(name) || { name, total: 0, count: 0 };
+      const key = s.categories?.slug ?? "";
+      const e = map.get(key) || { name: categoryLabel(t, key, s.categories?.name), total: 0, count: 0 };
       e.total += s.score;
       e.count += 1;
-      map.set(name, e);
+      map.set(key, e);
     });
     return Array.from(map.values()).map((e) => ({ category: e.name, score: e.total / e.count }));
   })();
@@ -90,16 +84,7 @@ const Progress = () => {
   const totalMinutes = (sessions ?? []).reduce((s, x) => s + (x.duration_minutes || 0), 0);
   const earnedBadgeIds = new Set((userBadges ?? []).map((b) => b.badge_id));
 
-  // Sort badges (earned first) and limit to 6, then translate names
-  const visibleBadges = (badges ?? [])
-    .slice()
-    .sort((a, b) => {
-      const ae = earnedBadgeIds.has(a.id) ? 0 : 1;
-      const be = earnedBadgeIds.has(b.id) ? 0 : 1;
-      return ae - be;
-    })
-    .slice(0, 6);
-  const translatedBadgeNames = useTranslatedTexts(visibleBadges.map((b) => b.name));
+  const shownBadges = visibleBadges(badges ?? [], earnedBadgeIds, catalog ?? []);
 
   if (!profile) return null;
 
@@ -188,28 +173,34 @@ const Progress = () => {
       {/* Badges */}
       <section className="space-y-2">
         <h2 className="font-display text-lg">{t("progress.badges")}</h2>
-        <div className="grid grid-cols-3 gap-2">
-          {visibleBadges.map((b, i) => {
+        <div className="grid grid-cols-2 gap-2">
+          {shownBadges.map((b) => {
             const earned = earnedBadgeIds.has(b.id);
             return (
               <div
                 key={b.id}
-                className={`flex flex-col items-center gap-1 rounded-xl border p-3 text-center transition ${
-                  earned ? "border-primary/40 bg-primary/10" : "border-border bg-muted/20 opacity-50"
-                }`}
+                className={cn(
+                  "flex items-center gap-3 rounded-xl border p-3",
+                  earned ? "border-primary/40 bg-primary/10" : "border-border bg-muted/20",
+                )}
               >
                 <div
-                  className={`flex h-10 w-10 items-center justify-center rounded-full ${
-                    earned ? "shadow-glow" : ""
-                  }`}
+                  className={cn(
+                    "flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full",
+                    earned ? "shadow-glow" : "opacity-50",
+                  )}
                   style={{ backgroundColor: `hsl(var(--${b.color_token}) / ${earned ? 0.3 : 0.1})` }}
                 >
-                  <Award
-                    className="h-5 w-5"
-                    style={{ color: `hsl(var(--${b.color_token}))` }}
-                  />
+                  <Award className="h-5 w-5" style={{ color: `hsl(var(--${b.color_token}))` }} />
                 </div>
-                <p className="text-[11px] font-semibold leading-tight">{translatedBadgeNames[i] || b.name}</p>
+                <div className="min-w-0">
+                  <p className={cn("text-xs font-semibold leading-tight", !earned && "text-muted-foreground")}>
+                    {labelOr(t, `badge.${b.slug}.name`, b.name)}
+                  </p>
+                  <p className="mt-0.5 text-[11px] leading-tight text-muted-foreground">
+                    {labelOr(t, `badge.${b.slug}.desc`, b.description)}
+                  </p>
+                </div>
               </div>
             );
           })}

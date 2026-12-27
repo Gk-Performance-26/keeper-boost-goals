@@ -17,9 +17,9 @@ export function PrivacyPolicyContent() {
 
         <section>
           <h3 className="font-semibold text-base">2. Data Collected</h3>
-          <p><strong>2.1 Data provided by the user:</strong> full name, email address, phone number, date of birth, sports profile information (level, position, training history).</p>
-          <p><strong>2.2 Usage data:</strong> training and performance history, interactions with the App, preferences and settings.</p>
-          <p><strong>2.3 Payment data:</strong> billing information needed to process payments (e.g., transaction ID, payment method, billing country) is collected and processed directly by our Merchant of Record, <strong>Paddle.com Market Limited</strong> (“Paddle”). We do not store full bank card data.</p>
+          <p><strong>2.1 Data provided by the user:</strong> email address, goalkeeper name (or the first name of your Google/Apple account), photo and bio (optional), age group, dominant hand, level, playing style, training goal, and the self-assessments and notes you add to trainings.</p>
+          <p><strong>2.2 Usage data:</strong> training and performance history, interactions with the App (for example, opening, starting and finishing trainings), preferences and settings. Interaction records are deleted after 12 months.</p>
+          <p><strong>2.3 Payment data:</strong> billing information needed to process payments (e.g., transaction ID, payment method, billing country) is collected and processed directly by our Merchant of Record, <strong>Paddle.com Market Limited</strong> (“Paddle”). We do not store full bank card data. For purchases made in the mobile app, payment is handled by the app store (Apple App Store or, when available, Google Play); we only receive the status of the subscription, through RevenueCat, without card details.</p>
           <p><strong>2.4 Technical data:</strong> IP address, device type, operating system, access logs.</p>
         </section>
 
@@ -28,7 +28,7 @@ export function PrivacyPolicyContent() {
           <ul className="list-disc pl-5 space-y-1">
             <li>Provide and improve training services</li>
             <li>Personalize training plans</li>
-            <li>Process payments and subscriptions (via Paddle)</li>
+            <li>Process payments and subscriptions (via Paddle, the App Store or Google Play)</li>
             <li>Communicate with the user (support, notifications, updates)</li>
             <li>Ensure security and prevent fraud</li>
             <li>Comply with legal obligations</li>
@@ -51,6 +51,8 @@ export function PrivacyPolicyContent() {
           <p>We share personal data with the following categories of recipients:</p>
           <ul className="list-disc pl-5 space-y-1">
             <li><strong>Merchant of Record — Paddle.com Market Limited:</strong> for the sale of the product, subscription management, payment processing, tax compliance, invoicing and refund handling. Paddle acts as an independent data controller for billing data. See Paddle's privacy notice at <a href="https://www.paddle.com/legal/privacy" target="_blank" rel="noopener noreferrer" className="text-primary underline">paddle.com/legal/privacy</a>.</li>
+            <li><strong>App stores and RevenueCat:</strong> Apple, Google and RevenueCat, Inc. process the subscriptions bought in the mobile app.</li>
+            <li><strong>Other users:</strong> your goalkeeper name, photo, level, XP and training streak appear in the leaderboard, which is visible to people with an account.</li>
             <li><strong>Service providers / subprocessors:</strong> hosting and database (Supabase), authentication, email delivery, analytics and customer support tooling.</li>
             <li><strong>Professional advisers:</strong> legal, accounting and tax advisers where strictly necessary.</li>
             <li><strong>Authorities:</strong> regulators, courts or law enforcement where required by law.</li>
@@ -113,9 +115,9 @@ export function PrivacyPolicyContent() {
 
       <section>
         <h3 className="font-semibold text-base">2. Dados Recolhidos</h3>
-        <p><strong>2.1 Dados fornecidos pelo utilizador:</strong> nome completo, endereço de email, número de telefone, data de nascimento, informação de perfil desportivo (nível, posição, histórico de treinos).</p>
-        <p><strong>2.2 Dados de utilização:</strong> histórico de treinos e desempenho, interações com a Aplicação, preferências e configurações.</p>
-        <p><strong>2.3 Dados de pagamento:</strong> os dados de faturação necessários para processar pagamentos (ex: ID de transação, método de pagamento, país de faturação) são recolhidos e tratados diretamente pelo nosso Comerciante Registado, <strong>Paddle.com Market Limited</strong> (“Paddle”). Não armazenamos dados completos de cartões bancários.</p>
+        <p><strong>2.1 Dados fornecidos pelo utilizador:</strong> endereço de email, nome de guarda-redes (ou o primeiro nome da conta Google/Apple), fotografia e bio (opcionais), escalão etário, mão dominante, nível, estilo de jogo, objetivo de treino, e as autoavaliações e notas que escrever nos treinos.</p>
+        <p><strong>2.2 Dados de utilização:</strong> histórico de treinos e desempenho, interações com a Aplicação (por exemplo, abrir, começar e terminar treinos), preferências e configurações. Os registos de interações são apagados ao fim de 12 meses.</p>
+        <p><strong>2.3 Dados de pagamento:</strong> os dados de faturação necessários para processar pagamentos (ex: ID de transação, método de pagamento, país de faturação) são recolhidos e tratados diretamente pelo nosso Comerciante Registado, <strong>Paddle.com Market Limited</strong> (“Paddle”). Não armazenamos dados completos de cartões bancários. Nas compras feitas na aplicação do telemóvel, o pagamento é tratado pela loja (Apple App Store ou, quando disponível, Google Play); recebemos apenas o estado da subscrição, através da RevenueCat, sem dados do cartão.</p>
         <p><strong>2.4 Dados técnicos:</strong> endereço IP, tipo de dispositivo, sistema operativo, logs de acesso.</p>
       </section>
 
@@ -124,7 +126,7 @@ export function PrivacyPolicyContent() {
         <ul className="list-disc pl-5 space-y-1">
           <li>Fornecer e melhorar os serviços de treino</li>
           <li>Personalizar planos de treino</li>
-          <li>Processar pagamentos e subscrições (através da Paddle)</li>
+          <li>Processar pagamentos e subscrições (através da Paddle, da App Store ou do Google Play)</li>
           <li>Comunicar com o utilizador (suporte, notificações, atualizações)</li>
           <li>Garantir segurança e prevenir fraude</li>
           <li>Cumprir obrigações legais</li>
@@ -147,6 +149,8 @@ export function PrivacyPolicyContent() {
         <p>Partilhamos dados pessoais com as seguintes categorias de destinatários:</p>
         <ul className="list-disc pl-5 space-y-1">
           <li><strong>Comerciante Registado — Paddle.com Market Limited:</strong> para venda do produto, gestão de subscrições, processamento de pagamentos, conformidade fiscal, faturação e gestão de reembolsos. A Paddle atua como responsável de tratamento independente para os dados de faturação. Ver a política de privacidade da Paddle em <a href="https://www.paddle.com/legal/privacy" target="_blank" rel="noopener noreferrer" className="text-primary underline">paddle.com/legal/privacy</a>.</li>
+          <li><strong>Lojas de aplicações e RevenueCat:</strong> a Apple, a Google e a RevenueCat, Inc. tratam as subscrições compradas na aplicação do telemóvel.</li>
+          <li><strong>Outros utilizadores:</strong> o nome de guarda-redes, a fotografia, o nível, o XP e a sequência de treinos aparecem no ranking, visível para quem tem conta.</li>
           <li><strong>Prestadores de serviços / subcontratantes:</strong> alojamento e base de dados (Supabase), autenticação, envio de email, analítica e ferramentas de suporte ao cliente.</li>
           <li><strong>Consultores profissionais:</strong> consultores jurídicos, contabilísticos e fiscais, quando estritamente necessário.</li>
           <li><strong>Autoridades:</strong> reguladores, tribunais ou autoridades policiais quando exigido por lei.</li>

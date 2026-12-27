@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { Loader2, AlertCircle } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
+import { useLanguage } from "@/contexts/LanguageContext";
 
 const REDIRECT_AFTER_LOGIN = "/";
 
@@ -22,6 +23,7 @@ const collectCallbackParams = () => {
 
 const AuthCallback = () => {
   const navigate = useNavigate();
+  const { t } = useLanguage();
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [stuck, setStuck] = useState(false);
 
@@ -56,14 +58,13 @@ const AuthCallback = () => {
         } else {
           const { data, error } = await supabase.auth.getSession();
           if (error) throw error;
-          if (!data.session) throw new Error("Callback OAuth sem sessão válida.");
+          if (!data.session) throw new Error("");
         }
 
         if (!cancelled) navigate(REDIRECT_AFTER_LOGIN, { replace: true });
       } catch (err) {
         if (!cancelled) {
-          const message = err instanceof Error ? err.message : "Não foi possível concluir o login.";
-          setErrorMessage(message);
+          setErrorMessage((err instanceof Error && err.message) || "callback.noSession");
         }
       }
     };
@@ -82,24 +83,24 @@ const AuthCallback = () => {
         {errorMessage ? (
           <>
             <AlertCircle className="h-10 w-10 text-destructive" aria-hidden="true" />
-            <h1 className="font-display text-2xl">Falha no login</h1>
-            <p className="text-sm text-destructive">{errorMessage}</p>
+            <h1 className="font-display text-2xl">{t("callback.failed")}</h1>
+            <p className="text-sm text-destructive">{t(errorMessage)}</p>
             <Button onClick={() => navigate("/auth", { replace: true })} className="mt-2">
-              Voltar ao login
+              {t("auth.backToLogin")}
             </Button>
           </>
         ) : (
           <>
             <Loader2 className="h-8 w-8 animate-spin text-primary" aria-hidden="true" />
-            <h1 className="font-display text-2xl">A concluir login…</h1>
-            <p className="text-sm text-muted-foreground">Só mais um instante.</p>
+            <h1 className="font-display text-2xl">{t("callback.finishing")}</h1>
+            <p className="text-sm text-muted-foreground">{t("callback.wait")}</p>
             {stuck && (
               <Button
                 variant="outline"
                 onClick={() => navigate("/auth", { replace: true })}
                 className="mt-4"
               >
-                Cancelar e voltar
+                {t("callback.cancel")}
               </Button>
             )}
           </>

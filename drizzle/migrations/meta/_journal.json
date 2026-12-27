@@ -8,6 +8,20 @@
       "when": 1795186333366,
       "tag": "0000_add_profile_bio",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1798409465201,
+      "tag": "0001_aplicar_correcoes_app_sem_storage",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798409473229,
+      "tag": "0002_politica_miniaturas_treinos",
+      "breakpoints": true
     }
   ]
 }

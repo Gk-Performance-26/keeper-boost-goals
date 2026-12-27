@@ -24,7 +24,8 @@ export function computeGoalProgress(
 
   const eligible = sessions.filter((session) => {
     const completed = new Date(session.completed_at).getTime();
-    return completed > activation && completed >= cutoff && completed <= now.getTime();
+    // Repetir o mesmo treino no mesmo dia dá 0 XP e não conta para objetivos (igual a goal_progress no servidor).
+    return session.xp_earned > 0 && completed > activation && completed >= cutoff && completed <= now.getTime();
   });
 
   switch (template.metric_type) {

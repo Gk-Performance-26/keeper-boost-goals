@@ -3,6 +3,8 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useProfile } from "@/hooks/useProfile";
 import { BottomNav } from "./BottomNav";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
+import { isNativePlatform } from "@/lib/nativeAuth";
+import Landing from "@/pages/Landing";
 import { Loader2 } from "lucide-react";
 
 export function AppShell() {
@@ -18,7 +20,11 @@ export function AppShell() {
     );
   }
 
-  if (!user) return <Navigate to="/auth" replace state={{ from: location }} />;
+  if (!user) {
+    // No site, quem chega pela primeira vez vê o que é a app; no telemóvel vai logo para o login.
+    if (location.pathname === "/" && !isNativePlatform()) return <Landing />;
+    return <Navigate to="/auth" replace state={{ from: location }} />;
+  }
 
   if (profile && !profile.onboarded && location.pathname !== "/onboarding") {
     return <Navigate to="/onboarding" replace />;
@@ -34,7 +40,8 @@ export function AppShell() {
       <main className="flex-1" style={{ paddingBottom: 'calc(5rem + env(safe-area-inset-bottom))' }}>
         <Outlet />
       </main>
-      <BottomNav />
+      {/* Durante as perguntas iniciais o menu só fazia voltar ao passo 1. */}
+      {location.pathname !== "/onboarding" && <BottomNav />}
     </div>
   );
 }

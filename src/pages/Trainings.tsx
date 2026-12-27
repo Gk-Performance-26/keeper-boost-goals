@@ -1,31 +1,16 @@
-import { useState, useMemo } from "react";
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import { ChevronRight, ChevronDown } from "lucide-react";
-import { useQuery } from "@tanstack/react-query";
-import { supabase } from "@/integrations/supabase/client";
 import { TrainingCard } from "@/components/TrainingCard";
 import { EXPERIENCE_LEVELS } from "@/lib/gamification";
-import { useSubscription } from "@/hooks/useSubscription";
+import { useTrainingCatalog } from "@/hooks/useTrainingCatalog";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { cn } from "@/lib/utils";
 
 const Trainings = () => {
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
-  const { isActive: hasSub } = useSubscription();
   const { t } = useLanguage();
-
-  const { data: trainings } = useQuery({
-    queryKey: ["trainings"],
-    queryFn: async () => {
-      const { data } = await supabase
-        .from("trainings")
-        .select("*, categories(name, slug, icon, color_token)")
-        .eq("is_published", true);
-      return data ?? [];
-    },
-  });
-
-  const filtered = useMemo(() => trainings ?? [], [trainings]);
+  const { data: trainings } = useTrainingCatalog();
 
   const groups: { key: "aquecimento" | "fisico" | "tecnico" | "alongamento"; label: string; emoji: string; step: number }[] = [
     { key: "aquecimento", label: t("trainings.group.aquecimento"), emoji: "🔥", step: 1 },
@@ -60,7 +45,7 @@ const Trainings = () => {
       {/* Grouped sections */}
       <div className="space-y-6">
         {groups.map((g) => {
-          const items = filtered.filter((tr: any) => tr.training_group === g.key);
+          const items = (trainings ?? []).filter((tr) => tr.training_group === g.key);
 
           if (g.key === "aquecimento" || g.key === "alongamento") {
             return (
@@ -114,20 +99,8 @@ const Trainings = () => {
                   </p>
                 ) : (
                   <div className="space-y-3">
-                    {items.map((tr: any) => (
-                      <TrainingCard
-                        key={tr.id}
-                        id={tr.id}
-                        title={tr.title}
-                        level={tr.level}
-                        duration={tr.duration_minutes}
-                        xp={tr.xp_reward}
-                        categoryName={tr.categories?.name}
-                        categoryIcon={tr.categories?.icon}
-                        categoryColorToken={tr.categories?.color_token}
-                        isPremium={tr.is_premium}
-                        locked={tr.is_premium && !hasSub}
-                      />
+                    {items.map((tr) => (
+                      <TrainingCard key={tr.id} training={tr} />
                     ))}
                   </div>
                 )
