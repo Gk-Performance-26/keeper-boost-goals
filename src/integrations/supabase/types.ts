@@ -26,6 +26,7 @@ export type Database = {
           requirement_value: number
           slug: string
         }
+        ComputedFields: never
         Insert: {
           color_token?: string
           created_at?: string
@@ -61,6 +62,7 @@ export type Database = {
           slug: string
           sort_order: number
         }
+        ComputedFields: never
         Insert: {
           color_token?: string
           created_at?: string
@@ -94,6 +96,7 @@ export type Database = {
           user_id: string
           xp_earned: number
         }
+        ComputedFields: never
         Insert: {
           completed_at?: string
           duration_minutes?: number
@@ -133,6 +136,7 @@ export type Database = {
           rating: number | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           category?: string
           created_at?: string
@@ -168,6 +172,7 @@ export type Database = {
           updated_at: string
           xp_reward: number
         }
+        ComputedFields: never
         Insert: {
           color_token?: string
           created_at?: string
@@ -225,6 +230,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           age_group?: string | null
           avatar_url?: string | null
@@ -280,6 +286,7 @@ export type Database = {
           session_id: string | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           category_id: string
           id?: string
@@ -324,6 +331,7 @@ export type Database = {
           slug: string
           sort_order: number
         }
+        ComputedFields: never
         Insert: {
           color_token?: string
           created_at?: string
@@ -364,6 +372,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           cancel_at_period_end?: boolean
           created_at?: string
@@ -405,7 +414,7 @@ export type Database = {
           category_id: string | null
           created_at: string
           description: string | null
-          drills: Json
+          drills: NonNullable<Json>
           duration_minutes: number
           equipment: string[] | null
           exercise_duration_seconds: number
@@ -427,11 +436,12 @@ export type Database = {
           warmup_subcategory_id: string | null
           xp_reward: number
         }
+        ComputedFields: never
         Insert: {
           category_id?: string | null
           created_at?: string
           description?: string | null
-          drills?: Json
+          drills?: NonNullable<Json>
           duration_minutes?: number
           equipment?: string[] | null
           exercise_duration_seconds?: number
@@ -457,7 +467,7 @@ export type Database = {
           category_id?: string | null
           created_at?: string
           description?: string | null
-          drills?: Json
+          drills?: NonNullable<Json>
           duration_minutes?: number
           equipment?: string[] | null
           exercise_duration_seconds?: number
@@ -510,6 +520,7 @@ export type Database = {
           id: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           badge_id: string
           earned_at?: string
@@ -540,6 +551,7 @@ export type Database = {
           id: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           challenge_id: string
           completed_at?: string | null
@@ -575,6 +587,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           completed_at?: string | null
           created_at?: string
@@ -612,6 +625,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -637,6 +651,7 @@ export type Database = {
           slug: string
           sort_order: number
         }
+        ComputedFields: never
         Insert: {
           color_token?: string
           created_at?: string
@@ -671,6 +686,7 @@ export type Database = {
           week_start: string
           xp_bonus: number
         }
+        ComputedFields: never
         Insert: {
           category_id?: string | null
           created_at?: string
@@ -717,6 +733,7 @@ export type Database = {
           total_xp: number | null
           user_id: string | null
         }
+        ComputedFields: never
         Insert: {
           avatar_url?: string | null
           current_level?: number | null
@@ -753,7 +770,7 @@ export type Database = {
         }
         Returns: Json
       }
-      get_admin_count: { Args: never; Returns: number }
+      get_admin_count: { Args: Record<PropertyKey, never>; Returns: number }
       get_leaderboard: {
         Args: { _limit?: number }
         Returns: {
