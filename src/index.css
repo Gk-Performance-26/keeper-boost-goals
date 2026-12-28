@@ -9,6 +9,10 @@
 
 @layer base {
   :root {
+    /* Espaço das barras do telemóvel. No Android o Capacitor dá a variável; no iPhone vale o env(). */
+    --safe-top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
+    --safe-bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+
     /* Pure black base with deep blue/purple atmosphere */
     --background: 240 30% 4%;
     --foreground: 250 20% 98%;

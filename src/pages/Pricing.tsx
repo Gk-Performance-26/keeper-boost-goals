@@ -24,7 +24,7 @@ const Pricing = () => {
 
   return (
     <div className="min-h-screen bg-background">
-      <div className="px-5 pt-6 pb-24 max-w-3xl mx-auto space-y-8">
+      <div className="px-5 pt-[calc(1.5rem+var(--safe-top))] pb-24 max-w-3xl mx-auto space-y-8">
         <Link to={user ? "/profile" : "/"}>
           <Button variant="ghost" size="sm" className="-ml-2">
             <ArrowLeft className="h-4 w-4" /> {t("common.back")}

@@ -167,8 +167,8 @@ const Auth = () => {
 
   if (showSwitchPrompt) {
     return (
-      <div className="relative mx-auto flex min-h-screen w-full max-w-md flex-col items-center justify-center px-5 py-10">
-        <div className="absolute right-4 top-4">
+      <div className="relative mx-auto flex min-h-screen w-full max-w-md flex-col items-center justify-center px-5 pb-10 pt-[calc(2.5rem+var(--safe-top))]">
+        <div className="absolute right-4 top-[calc(1rem+var(--safe-top))]">
           <LanguageSwitcher />
         </div>
         <div className="mb-6 flex flex-col items-center gap-3">
@@ -219,8 +219,8 @@ const Auth = () => {
   }
 
   return (
-    <div className="relative mx-auto flex min-h-screen w-full max-w-md flex-col items-center justify-center px-5 pt-10 pb-24">
-      <div className="absolute right-4 top-4">
+    <div className="relative mx-auto flex min-h-screen w-full max-w-md flex-col items-center justify-center px-5 pt-[calc(2.5rem+var(--safe-top))] pb-24">
+      <div className="absolute right-4 top-[calc(1rem+var(--safe-top))]">
         <LanguageSwitcher />
       </div>
       <div className="mb-6 flex flex-col items-center gap-3">

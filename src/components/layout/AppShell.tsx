@@ -37,7 +37,7 @@ export function AppShell() {
           <LanguageSwitcher />
         </div>
       </div>
-      <main className="flex-1" style={{ paddingBottom: 'calc(5rem + env(safe-area-inset-bottom))' }}>
+      <main className="flex-1" style={{ paddingBottom: 'calc(5rem + var(--safe-bottom))' }}>
         <Outlet />
       </main>
       {/* Nas perguntas de quem acabou de criar conta, o menu só fazia voltar ao passo 1. */}

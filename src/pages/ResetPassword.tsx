@@ -33,8 +33,8 @@ const ResetPassword = () => {
   };
 
   return (
-    <main className="relative mx-auto flex min-h-screen w-full max-w-md flex-col items-center justify-center px-5 pt-16 pb-24">
-      <div className="absolute right-4 top-4">
+    <main className="relative mx-auto flex min-h-screen w-full max-w-md flex-col items-center justify-center px-5 pt-[calc(4rem+var(--safe-top))] pb-24">
+      <div className="absolute right-4 top-[calc(1rem+var(--safe-top))]">
         <LanguageSwitcher />
       </div>
       <Card className="w-full gradient-card border-border/60 shadow-card">
