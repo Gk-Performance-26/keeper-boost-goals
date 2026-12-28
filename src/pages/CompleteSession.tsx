@@ -140,7 +140,6 @@ const CompleteSession = () => {
           <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
             <Flame className="h-4 w-4 text-secondary" /> {t("complete.streakDays")}: {result.current_streak}d
           </p>
-          {result.xp_earned === 0 && <p className="text-sm text-muted-foreground">{t("complete.already")}</p>}
         </motion.div>
 
         {highlights.length > 0 && (

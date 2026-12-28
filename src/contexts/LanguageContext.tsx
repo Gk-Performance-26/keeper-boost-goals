@@ -504,7 +504,6 @@ export const translations: Record<Lang, Dict> = {
     // Fim do treino
     "complete.rateCategory": "Que nota dás ao teu treino de {category}?",
     "complete.save": "Guardar treino",
-    "complete.already": "Já tinhas feito este treino hoje. Fica registado, mas o XP só conta uma vez por dia.",
     "complete.levelUp": "Subiste para o nível {level}!",
     "complete.newBadge": "Medalha nova: {name}",
     "complete.goalDone": "Objetivo cumprido: {title} (+{xp} XP)",
@@ -1129,7 +1128,6 @@ export const translations: Record<Lang, Dict> = {
     // Fim do treino
     "complete.rateCategory": "How would you rate your {category} training?",
     "complete.save": "Save training",
-    "complete.already": "You already did this training today. It's saved, but XP only counts once a day.",
     "complete.levelUp": "You reached level {level}!",
     "complete.newBadge": "New badge: {name}",
     "complete.goalDone": "Goal reached: {title} (+{xp} XP)",

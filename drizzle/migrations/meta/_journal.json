@@ -29,6 +29,13 @@
       "when": 1798409958608,
       "tag": "0003_miniaturas_privadas",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798416438820,
+      "tag": "0004_xp_por_conclusao",
+      "breakpoints": true
     }
   ]
 }
