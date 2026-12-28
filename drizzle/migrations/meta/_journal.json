@@ -36,6 +36,20 @@
       "when": 1798416438820,
       "tag": "0004_xp_por_conclusao",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798420174008,
+      "tag": "0005_limitar_leitura_miniaturas_publicadas",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798420207166,
+      "tag": "0006_remover_leitura_direta_miniaturas",
+      "breakpoints": true
     }
   ]
 }

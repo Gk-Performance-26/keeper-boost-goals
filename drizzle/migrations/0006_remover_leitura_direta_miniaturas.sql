@@ -1,0 +1,1 @@
+DROP POLICY IF EXISTS "Signed-in users view training thumbnails" ON storage.objects;
