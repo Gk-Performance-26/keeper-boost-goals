@@ -26,6 +26,7 @@ import Subscription from "./pages/Subscription";
 import Privacy from "./pages/Privacy";
 import Terms from "./pages/Terms";
 import Refund from "./pages/Refund";
+import DeleteAccount from "./pages/DeleteAccount";
 import Pricing from "./pages/Pricing";
 import Checkout from "./pages/Checkout";
 import NotFound from "./pages/NotFound";
@@ -49,6 +50,8 @@ const App = () => (
               <Route path="/privacy" element={<Privacy />} />
               <Route path="/terms" element={<Terms />} />
               <Route path="/refund" element={<Refund />} />
+              {/* O Google Play pede um endereço público que explique como apagar a conta */}
+              <Route path="/delete-account" element={<DeleteAccount />} />
               <Route path="/pricing" element={<Pricing />} />
               {/* Public checkout entry point — used when iOS opens the web checkout in Safari */}
               <Route path="/checkout" element={<Checkout />} />

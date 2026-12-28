@@ -77,7 +77,7 @@ export function PrivacyPolicyContent() {
 
         <section>
           <h3 className="font-semibold text-base">9. User Rights (GDPR)</h3>
-          <p>You have the right to access, rectify, request erasure (“right to be forgotten”), restrict or object to processing, data portability, and to withdraw consent at any time. You also have the right to lodge a complaint with a supervisory authority (in Portugal, the CNPD). To exercise these rights, contact us at gkperformancehub.pt@gmail.com — we will respond within one month.</p>
+          <p>You have the right to access, rectify, request erasure (“right to be forgotten”), restrict or object to processing, data portability, and to withdraw consent at any time. You also have the right to lodge a complaint with a supervisory authority (in Portugal, the CNPD). To exercise these rights, contact us at gkperformancehub.pt@gmail.com — we will respond within one month. The steps to delete your account are at gkperformancehub.com/delete-account.</p>
         </section>
 
         <section>
@@ -175,7 +175,7 @@ export function PrivacyPolicyContent() {
 
       <section>
         <h3 className="font-semibold text-base">9. Direitos do Utilizador (RGPD)</h3>
-        <p>Tem direito a aceder, retificar, solicitar eliminação (“direito ao esquecimento”), limitar ou opor-se ao tratamento, à portabilidade dos dados, e a retirar o consentimento a qualquer momento. Tem também o direito de apresentar reclamação a uma autoridade de controlo (em Portugal, a CNPD). Para exercer estes direitos, contacte-nos através de gkperformancehub.pt@gmail.com — responderemos no prazo de um mês.</p>
+        <p>Tem direito a aceder, retificar, solicitar eliminação (“direito ao esquecimento”), limitar ou opor-se ao tratamento, à portabilidade dos dados, e a retirar o consentimento a qualquer momento. Tem também o direito de apresentar reclamação a uma autoridade de controlo (em Portugal, a CNPD). Para exercer estes direitos, contacte-nos através de gkperformancehub.pt@gmail.com — responderemos no prazo de um mês. Os passos para eliminar a conta estão em gkperformancehub.com/delete-account.</p>
       </section>
 
       <section>
