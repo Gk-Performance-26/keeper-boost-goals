@@ -282,8 +282,10 @@ const TrainingDetail = () => {
                       trainingId={training.id}
                       drillIndex={i}
                       drill={d}
+                      title={drillTitle(i)}
                       onStart={() => logUsage("drill_start", training.id)}
                       onDone={() => handleDrillDone(i)}
+                      onClose={() => open(null)}
                     />
                   </div>
                 )}

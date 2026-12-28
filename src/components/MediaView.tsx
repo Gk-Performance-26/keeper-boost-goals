@@ -7,7 +7,11 @@ interface Props {
   autoplay?: boolean;
   /** Vídeo de demonstração em ciclo, sem som nem comandos. */
   loop?: boolean;
+  /** Ocupa todo o espaço que houver, sem cortar nada da imagem. */
+  fill?: boolean;
   videoRef?: Ref<HTMLVideoElement>;
+  /** Diz se o vídeo foi filmado com o telemóvel deitado, assim que se sabe. */
+  onShape?: (wide: boolean) => void;
   onEnded?: () => void;
   onError?: () => void;
 }
@@ -24,9 +28,11 @@ function embedUrl(url: string, type: VideoSource, autoplay: boolean, loop: boole
 }
 
 /** Mostra uma imagem, um vídeo carregado ou um vídeo do YouTube/Vimeo. */
-export function MediaView({ url, type, autoplay = false, loop = false, videoRef, onEnded, onError }: Props) {
+export function MediaView({ url, type, autoplay = false, loop = false, fill = false, videoRef, onShape, onEnded, onError }: Props) {
+  const frame = fill ? "h-full w-full bg-black object-contain" : "aspect-video w-full overflow-hidden rounded-2xl bg-black object-cover";
+
   if (type === "image") {
-    return <img src={url} alt="" onError={onError} className="aspect-video w-full rounded-2xl bg-black object-cover" />;
+    return <img src={url} alt="" onError={onError} className={frame} />;
   }
   if (type === "upload") {
     return (
@@ -39,14 +45,15 @@ export function MediaView({ url, type, autoplay = false, loop = false, videoRef,
         muted={loop}
         playsInline
         preload="auto"
+        onLoadedMetadata={(event) => onShape?.(event.currentTarget.videoWidth > event.currentTarget.videoHeight)}
         onEnded={onEnded}
         onError={onError}
-        className="aspect-video w-full rounded-2xl bg-black object-cover"
+        className={frame}
       />
     );
   }
   return (
-    <div className="aspect-video w-full overflow-hidden rounded-2xl bg-black">
+    <div className={frame}>
       <iframe
         src={embedUrl(url, type, autoplay, loop)}
         title="Video"

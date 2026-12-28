@@ -1,35 +1,45 @@
-import { useEffect, useRef, useState } from "react";
-import { Loader2, Pause, Play, RotateCcw, SkipForward, Volume2, VolumeX } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Loader2, Play } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { DrillStage } from "@/components/DrillStage";
 import { MediaView } from "@/components/MediaView";
 import { useDrillTimer, type DrillPhase } from "@/hooks/useDrillTimer";
+import { useExerciseMusic } from "@/hooks/useExerciseMusic";
 import { useSignedVideoUrl } from "@/hooks/useSignedVideoUrl";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { COUNTDOWN_SECONDS, drillTiming, type Drill } from "@/lib/drills";
-import { isSoundOn, playCue, setSoundOn, unlockSound } from "@/lib/cues";
+import { playCue, soundPreference, unlockSound } from "@/lib/cues";
 import { useKeepAwake } from "@/lib/keepAwake";
+import { musicPreference, preloadMusic } from "@/lib/music";
 import { cn } from "@/lib/utils";
 
 interface Props {
   trainingId: string;
   drillIndex: number;
   drill: Drill;
+  title: string;
   onStart?: () => void;
   /** O temporizador chegou ao fim. */
   onDone: () => void;
+  /** Saiu do exercício a meio. */
+  onClose: () => void;
 }
 
 /**
- * Um exercício do princípio ao fim: explicação em vídeo, contagem, séries e descansos.
+ * Um exercício do princípio ao fim: explicação em vídeo na página e, ao começar,
+ * contagem, séries e descansos em ecrã inteiro.
  * Sem vídeo (ou se o vídeo não abrir) funciona só com o temporizador.
  */
-export function DrillPlayer({ trainingId, drillIndex, drill, onStart, onDone }: Props) {
+export function DrillPlayer({ trainingId, drillIndex, drill, title, onStart, onDone, onClose }: Props) {
   const { t } = useLanguage();
   const { seconds, sets, rest } = drillTiming(drill);
 
   const [explaining, setExplaining] = useState(!!drill.intro_video_url);
-  const [failed, setFailed] = useState(false);
-  const [sound, setSound] = useState(isSoundOn);
+  const [brokenUrl, setBrokenUrl] = useState<string>();
+  const [sound, setSound] = useState(soundPreference.isOn);
+  const [music, setMusic] = useState(musicPreference.isOn);
+  const musicPlays = sound && music;
+  const [wide, setWide] = useState(true);
   const loopVideo = useRef<HTMLVideoElement>(null);
 
   const explanation = useSignedVideoUrl({
@@ -50,6 +60,7 @@ export function DrillPlayer({ trainingId, drillIndex, drill, onStart, onDone }: 
   const exercise = drill.exercise_video_url ? ownExercise : explanation;
   const exerciseType = (drill.exercise_video_url ? drill.exercise_video_type : drill.intro_video_type) ?? "upload";
   const hasVideo = !!(drill.exercise_video_url || drill.intro_video_url);
+  const works = (video: typeof exercise) => hasVideo && !video.isError && (!video.data || video.data !== brokenUrl);
 
   const timer = useDrillTimer({
     seconds,
@@ -67,101 +78,77 @@ export function DrillPlayer({ trainingId, drillIndex, drill, onStart, onDone }: 
     },
   });
   const { phase, set, left, paused, running } = timer;
+  const started = running || paused;
 
-  useKeepAwake(explaining || running || paused, `${explaining}-${phase}-${set}-${paused}`);
+  useExerciseMusic(musicPlays && phase === "exercise" && !paused);
+  useKeepAwake(explaining || started, `${explaining}-${phase}-${set}-${paused}`);
 
+  // O vídeo já anda por trás da contagem e do descanso, para cada série abrir logo e do princípio.
   useEffect(() => {
-    const video = loopVideo.current;
-    if (!video) return;
-    if (paused) video.pause();
-    else void video.play().catch(() => {});
-  }, [paused, phase, set]);
+    if (phase === "exercise" && loopVideo.current) loopVideo.current.currentTime = 0;
+  }, [phase, set]);
+  useEffect(() => {
+    if (paused) loopVideo.current?.pause();
+    else void loopVideo.current?.play().catch(() => {});
+  }, [paused, phase]);
 
   const begin = () => {
     unlockSound();
+    if (musicPlays) preloadMusic();
     setExplaining(false);
     timer.start();
     onStart?.();
   };
 
-  const showExplanation = () => {
-    timer.stop();
-    setFailed(false);
-    setExplaining(true);
-  };
-
-  const toggleSound = () => {
+  const changeSound = (on: boolean) => {
     unlockSound();
-    setSoundOn(!sound);
-    setSound(!sound);
+    soundPreference.set(on);
+    setSound(on);
   };
 
-  const media = explaining ? explanation : exercise;
-  const mediaBroken = failed || media.isError;
-  const showMedia = hasVideo && !mediaBroken && (explaining || phase === "exercise" || phase === "idle");
+  const toggleMusic = () => {
+    if (!sound) changeSound(true); // sem som não havia música para ouvir
+    musicPreference.set(!musicPlays);
+    setMusic(!musicPlays);
+  };
+
+  const preview = explaining ? explanation : exercise;
   const total = { idle: seconds, countdown: COUNTDOWN_SECONDS, exercise: seconds, rest, done: 1 }[phase];
-  const isRest = phase === "rest";
 
   return (
     <div className="space-y-3">
       {drill.intro_video_url && (
         <div className="flex items-center gap-2">
-          <Tab active={explaining} onClick={showExplanation}>
-            {t("training.introVideo")}
-          </Tab>
-          <Tab active={!explaining} onClick={() => explaining && begin()}>
+          <Tab active={explaining}>{t("training.introVideo")}</Tab>
+          <Tab active={!explaining} onClick={begin}>
             {t("training.exerciseVideo")}
           </Tab>
         </div>
       )}
 
-      {showMedia ? (
-        media.isLoading || !media.data ? (
+      {started ? (
+        <div className="aspect-video w-full rounded-2xl bg-black" />
+      ) : works(preview) ? (
+        preview.data ? (
+          <MediaView
+            key={explaining ? "explanation" : "exercise"}
+            url={preview.data}
+            type={explaining ? drill.intro_video_type ?? "upload" : exerciseType}
+            autoplay={explaining}
+            onShape={setWide}
+            onEnded={explaining ? begin : undefined}
+            onError={() => setBrokenUrl(preview.data)}
+          />
+        ) : (
           <div className="flex aspect-video w-full items-center justify-center rounded-2xl bg-black">
             <Loader2 className="h-6 w-6 animate-spin text-primary" />
           </div>
-        ) : (
-          <div className="relative">
-            <MediaView
-              key={explaining ? "explanation" : `exercise-${set}`}
-              url={media.data}
-              type={explaining ? drill.intro_video_type ?? "upload" : exerciseType}
-              autoplay={explaining || phase === "exercise"}
-              loop={!explaining && phase === "exercise"}
-              videoRef={explaining ? undefined : loopVideo}
-              onEnded={explaining ? begin : undefined}
-              onError={() => setFailed(true)}
-            />
-            {paused && (
-              <div className="absolute inset-0 flex items-center justify-center rounded-2xl bg-black/60 font-display text-lg">
-                {t("player.paused")}
-              </div>
-            )}
-          </div>
         )
       ) : (
-        <div
-          className={cn(
-            "flex aspect-video w-full flex-col items-center justify-center gap-1 rounded-2xl bg-gradient-to-br via-black to-black p-4 text-center",
-            isRest ? "from-secondary/30" : "from-primary/25",
-          )}
-        >
-          <p className={cn("text-xs font-bold uppercase tracking-[0.2em]", isRest ? "text-secondary" : "text-primary")}>
-            {paused
-              ? t("player.paused")
-              : phase === "countdown"
-                ? t("player.getReady")
-                : isRest
-                  ? t("player.rest")
-                  : phase === "done"
-                    ? t("player.done")
-                    : t("player.set", { set, total: sets })}
-          </p>
-          <span className="font-display text-7xl font-bold leading-none tabular-nums">{phase === "done" ? "✓" : left}</span>
-          {isRest && (
-            <p className="text-sm text-muted-foreground">{t("player.nextSet", { set: set + 1, total: sets })}</p>
-          )}
-          {mediaBroken && (explaining || phase === "idle") && (
+        <div className="flex aspect-video w-full flex-col items-center justify-center gap-1 rounded-2xl bg-gradient-to-br from-primary/25 via-black to-black p-4 text-center">
+          <p className="text-xs font-bold uppercase tracking-[0.2em] text-primary">{t("player.set", { set, total: sets })}</p>
+          <span className="font-display text-7xl font-bold leading-none tabular-nums">{seconds}</span>
+          {hasVideo && (
             <p className="text-xs text-muted-foreground">
               {t("player.unsupported")} {t("player.timerOnly")}
             </p>
@@ -169,55 +156,50 @@ export function DrillPlayer({ trainingId, drillIndex, drill, onStart, onDone }: 
         </div>
       )}
 
-      {explaining || phase === "idle" ? (
-        <Button size="lg" className="w-full shadow-glow" onClick={begin}>
-          <Play className="h-4 w-4" /> {explaining ? t("player.startNow") : t("player.start")}
-        </Button>
-      ) : (
-        <div className="space-y-3 rounded-2xl border border-border/60 bg-muted/20 p-3">
-          <div className="flex items-end justify-between gap-3">
-            <span className="font-display text-4xl font-bold leading-none tabular-nums" aria-hidden>
-              {left}
-              <span className="text-lg text-muted-foreground">s</span>
-            </span>
-            <span className="text-sm text-muted-foreground">
-              {isRest ? t("player.rest") : t("player.set", { set, total: sets })}
-            </span>
-          </div>
-          <div className="h-2 overflow-hidden rounded-full bg-muted">
-            <div
-              className={cn("h-full transition-[width] duration-300", isRest ? "bg-secondary" : "bg-primary")}
-              style={{ width: `${total > 0 ? (left / total) * 100 : 0}%` }}
-            />
-          </div>
-          <div className="flex gap-2">
-            <Button className="h-11 min-w-0 flex-1 px-3" onClick={paused ? timer.resume : timer.pause}>
-              {paused ? <Play className="h-5 w-5" /> : <Pause className="h-5 w-5" />}
-              {paused ? t("player.resume") : t("player.pause")}
-            </Button>
-            <Button size="icon" className="h-11 w-11 shrink-0" variant="outline" onClick={timer.skip} aria-label={t("player.skip")}>
-              <SkipForward className="h-5 w-5" />
-            </Button>
-            <Button size="icon" className="h-11 w-11 shrink-0" variant="outline" onClick={begin} aria-label={t("player.restart")}>
-              <RotateCcw className="h-5 w-5" />
-            </Button>
-            <Button
-              size="icon"
-              className="h-11 w-11 shrink-0"
-              variant="outline"
-              onClick={toggleSound}
-              aria-label={sound ? t("player.soundOff") : t("player.soundOn")}
-            >
-              {sound ? <Volume2 className="h-5 w-5" /> : <VolumeX className="h-5 w-5" />}
-            </Button>
-          </div>
-        </div>
+      <Button size="lg" className="w-full shadow-glow" onClick={begin}>
+        <Play className="h-4 w-4" /> {explaining ? t("player.startNow") : t("player.start")}
+      </Button>
+
+      {started && (
+        <DrillStage
+          title={title}
+          phase={phase}
+          set={set}
+          sets={sets}
+          left={left}
+          total={total}
+          paused={paused}
+          video={
+            works(exercise) && exercise.data && (exerciseType === "upload" || phase === "exercise") ? (
+              <MediaView
+                fill
+                loop
+                autoplay
+                url={exercise.data}
+                type={exerciseType}
+                videoRef={loopVideo}
+                onShape={setWide}
+                onError={() => setBrokenUrl(exercise.data)}
+              />
+            ) : null
+          }
+          wide={wide}
+          sound={sound}
+          music={musicPlays}
+          onSound={() => changeSound(!sound)}
+          onMusic={toggleMusic}
+          onPause={timer.pause}
+          onResume={timer.resume}
+          onSkip={timer.skip}
+          onRestart={begin}
+          onClose={onClose}
+        />
       )}
     </div>
   );
 }
 
-function Tab({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
+function Tab({ active, onClick, children }: { active: boolean; onClick?: () => void; children: ReactNode }) {
   return (
     <button
       type="button"

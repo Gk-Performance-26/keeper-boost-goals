@@ -1,23 +1,8 @@
 /** Sinais sonoros do temporizador, feitos no momento (sem ficheiros de som). */
+import { preference } from "@/lib/preference";
 
-const STORAGE_KEY = "gk-timer-sound";
+export const soundPreference = preference("gk-timer-sound", true);
 let context: AudioContext | null = null;
-
-export function isSoundOn(): boolean {
-  try {
-    return localStorage.getItem(STORAGE_KEY) !== "off";
-  } catch {
-    return true;
-  }
-}
-
-export function setSoundOn(on: boolean) {
-  try {
-    localStorage.setItem(STORAGE_KEY, on ? "on" : "off");
-  } catch {
-    /* sem armazenamento: vale só até fechar a app */
-  }
-}
 
 /** Os telemóveis só deixam tocar som depois de um toque: chamar isto dentro de um clique. */
 export function unlockSound() {
@@ -25,6 +10,11 @@ export function unlockSound() {
   if (!AudioCtx) return;
   context ??= new AudioCtx();
   if (context.state !== "running") void context.resume().catch(() => {});
+}
+
+/** O sistema de som partilhado com a música. Só existe depois de `unlockSound`. */
+export function soundContext(): AudioContext | null {
+  return context;
 }
 
 function beep(frequency: number, seconds: number, delay = 0) {
@@ -45,7 +35,7 @@ function beep(frequency: number, seconds: number, delay = 0) {
 export type Cue = "tick" | "go" | "rest" | "done";
 
 export function playCue(cue: Cue) {
-  if (!isSoundOn()) return;
+  if (!soundPreference.isOn()) return;
   if (cue === "tick") beep(660, 0.12);
   if (cue === "go") beep(990, 0.5);
   if (cue === "rest") [0, 0.25].forEach((d) => beep(520, 0.18, d));
