@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
@@ -15,7 +16,7 @@ import { format, subDays, startOfDay, isSameDay } from "date-fns";
 import { pt as ptLocale, enUS } from "date-fns/locale";
 import { LevelBar } from "@/components/LevelBar";
 import { StreakBadge } from "@/components/StreakBadge";
-import { Award, Flame, Sparkles, Trophy } from "lucide-react";
+import { Award, ChevronRight, Flame, Sparkles, Trophy } from "lucide-react";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { GoalsSection } from "@/components/GoalsSection";
 import { useSessions } from "@/hooks/useSessions";
@@ -99,6 +100,16 @@ const Progress = () => {
           <StreakBadge streak={profile.current_streak} />
         </div>
       </header>
+
+      <Link to="/progress/leaderboard" className="block">
+        <Card className="gradient-card border-border/60 transition hover:border-primary/40">
+          <CardContent className="flex items-center gap-3 p-4">
+            <Trophy className="h-5 w-5 flex-shrink-0 text-primary" />
+            <span className="flex-1 font-display text-base font-bold">{t("leaderboard.title")}</span>
+            <ChevronRight className="h-5 w-5 flex-shrink-0 text-muted-foreground" />
+          </CardContent>
+        </Card>
+      </Link>
 
       {/* Goals (admin can create, users can activate) */}
       <GoalsSection

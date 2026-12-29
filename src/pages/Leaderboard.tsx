@@ -1,9 +1,11 @@
+import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { Card, CardContent } from "@/components/ui/card";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { Crown, Flame, Trophy } from "lucide-react";
+import { ArrowLeft, Crown, Flame, Trophy } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useLanguage } from "@/contexts/LanguageContext";
 import leaderboardBg from "@/assets/leaderboard-bg.jpg";
@@ -46,8 +48,15 @@ const Leaderboard = () => {
         aria-hidden
         className="pointer-events-none fixed inset-0 -z-10 bg-gradient-to-b from-background/40 via-background/30 to-background/70"
       />
-      <header>
-        <h1 className="font-display text-3xl">{t("leaderboard.title")}</h1>
+      <header className="space-y-1">
+        <div className="flex items-center gap-3">
+          <Button asChild size="icon" variant="ghost">
+            <Link to="/progress" aria-label={t("common.back")}>
+              <ArrowLeft className="h-5 w-5" />
+            </Link>
+          </Button>
+          <h1 className="font-display text-3xl">{t("leaderboard.title")}</h1>
+        </div>
         <p className="text-sm text-muted-foreground">{t("leaderboard.subtitle")}</p>
       </header>
 

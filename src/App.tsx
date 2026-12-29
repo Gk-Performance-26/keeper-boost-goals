@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -17,6 +17,11 @@ import TrainingGroupPage from "./pages/TrainingGroupPage";
 import TrainingLevelPage from "./pages/TrainingLevelPage";
 import TrainingDetail from "./pages/TrainingDetail";
 import CompleteSession from "./pages/CompleteSession";
+import Game from "./pages/Game";
+import GameSituations from "./pages/GameSituations";
+import GameSituation from "./pages/GameSituation";
+import GameTips from "./pages/GameTips";
+import GameMatchDay from "./pages/GameMatchDay";
 import Progress from "./pages/Progress";
 import Leaderboard from "./pages/Leaderboard";
 import Profile from "./pages/Profile";
@@ -64,8 +69,15 @@ const App = () => (
                 <Route path="/trainings/level/:level" element={<TrainingLevelPage />} />
                 <Route path="/trainings/:id" element={<TrainingDetail />} />
                 <Route path="/trainings/:id/complete" element={<CompleteSession />} />
+                <Route path="/game" element={<Game />} />
+                <Route path="/game/situations" element={<GameSituations />} />
+                <Route path="/game/situations/:id" element={<GameSituation />} />
+                <Route path="/game/tips" element={<GameTips />} />
+                <Route path="/game/match-day" element={<GameMatchDay />} />
                 <Route path="/progress" element={<Progress />} />
-                <Route path="/leaderboard" element={<Leaderboard />} />
+                <Route path="/progress/leaderboard" element={<Leaderboard />} />
+                {/* O ranking passou para dentro do Progresso; o endereço antigo continua a funcionar */}
+                <Route path="/leaderboard" element={<Navigate to="/progress/leaderboard" replace />} />
                 <Route path="/profile" element={<Profile />} />
                 <Route path="/admin" element={<Admin />} />
                 <Route path="/admin/trainings/:id" element={<AdminTrainingForm />} />

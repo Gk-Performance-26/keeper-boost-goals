@@ -1,5 +1,6 @@
 import { NavLink } from "react-router-dom";
-import { Home, Dumbbell, BarChart3, Trophy, User } from "lucide-react";
+import { Home, Dumbbell, BarChart3, User } from "lucide-react";
+import { PitchIcon } from "@/components/game/diagrams";
 import { cn } from "@/lib/utils";
 import { useLanguage } from "@/contexts/LanguageContext";
 
@@ -8,8 +9,8 @@ export function BottomNav() {
   const items = [
     { to: "/", label: t("nav.home"), icon: Home },
     { to: "/trainings", label: t("nav.trainings"), icon: Dumbbell },
+    { to: "/game", label: t("nav.game"), icon: PitchIcon },
     { to: "/progress", label: t("nav.progress"), icon: BarChart3 },
-    { to: "/leaderboard", label: t("nav.leaderboard"), icon: Trophy },
     { to: "/profile", label: t("nav.profile"), icon: User },
   ];
 
