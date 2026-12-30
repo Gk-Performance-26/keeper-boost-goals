@@ -1,11 +1,11 @@
 import { Link } from "react-router-dom";
 import { ArrowLeft, Check, Crown } from "lucide-react";
-import { Capacitor } from "@capacitor/core";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useAuth } from "@/contexts/AuthContext";
 import { webPrices } from "@/lib/pricing";
+import { sellerText } from "@/lib/storeSubscription";
 import gkLogo from "@/assets/gk-logo.jpg";
 
 const Pricing = () => {
@@ -97,7 +97,7 @@ const Pricing = () => {
           <div className="rounded-lg border border-border/60 bg-muted/30 p-3 text-[11px] leading-relaxed text-muted-foreground space-y-1.5 text-left">
             <p className="font-semibold text-foreground">{t("pricing.disclosureTitle")}</p>
             <p>
-              {t(Capacitor.getPlatform() === "ios" ? "pricing.disclosureIos" : "pricing.disclosure", prices)}
+              {t(sellerText("pricing.disclosure"), prices)}
             </p>
             <p className="pt-1">
               <Link to="/terms" className="underline hover:text-foreground">

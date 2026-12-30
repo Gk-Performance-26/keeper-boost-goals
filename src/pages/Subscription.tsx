@@ -28,7 +28,7 @@ import {
   type PlanPackages,
 } from "@/lib/revenuecat";
 import { webPrices } from "@/lib/pricing";
-import { isAppleStore, openStoreSubscriptions, waitForActivation } from "@/lib/storeSubscription";
+import { isAppleStore, openStoreSubscriptions, sellerText, waitForActivation } from "@/lib/storeSubscription";
 import { logUsage } from "@/lib/usage";
 import { Capacitor } from "@capacitor/core";
 import { PaymentTestModeBanner } from "@/components/PaymentTestModeBanner";
@@ -476,19 +476,17 @@ const Subscription = () => {
                   </Button>
                 )}
                 <p className="text-center text-[11px] text-muted-foreground">
-                  {Capacitor.getPlatform() === "ios"
-                    ? t("sub.cancelAnytime").replace(/Paddle\.com|Paddle/g, "App Store")
-                    : t("sub.cancelAnytime")}
+                  {t(sellerText("sub.cancelAnytime"))}
                 </p>
 
-                {/* Apple App Store required subscription disclosure */}
+                {/* Informação da subscrição que a App Store e o Google Play exigem */}
                 <div className="rounded-lg border border-border/60 bg-muted/30 p-3 text-[11px] leading-relaxed text-muted-foreground space-y-1.5">
                   <p className="font-semibold text-foreground">{t("sub.disclosureTitle")}</p>
                   {monthlyPrice && yearlyPrice && (
                     <p>{t("sub.disclosurePrice", { monthly: monthlyPrice, yearly: yearlyPrice })}</p>
                   )}
                   <p>{t("sub.disclosureRenewal")}</p>
-                  <p>{t("sub.disclosureCancel")}</p>
+                  <p>{t(sellerText("sub.disclosureCancel"))}</p>
                   <p className="pt-1">
                     <Link to="/terms" className="underline hover:text-foreground">
                       {t("profile.terms")}
