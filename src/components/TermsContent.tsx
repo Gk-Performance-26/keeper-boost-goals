@@ -1,12 +1,19 @@
+import { Capacitor } from "@capacitor/core";
 import { useLanguage } from "@/contexts/LanguageContext";
+
+const link = "text-primary underline";
+const external = { target: "_blank", rel: "noopener noreferrer", className: link } as const;
 
 export function TermsContent() {
   const { lang } = useLanguage();
+  // Nas apps, as lojas não querem ligações para outras formas de pagamento: aí a Paddle é só referida em texto.
+  const onWebsite = !Capacitor.isNativePlatform();
 
   if (lang === "en") {
     return (
       <div className="max-w-none text-sm text-foreground/90 space-y-4 leading-relaxed">
         <h2 className="font-display text-xl">Terms of Use (EULA)</h2>
+        <p className="text-xs text-muted-foreground">Last updated: 30 December 2026</p>
 
         <section>
           <h3 className="font-semibold text-base">1. Seller and Acceptance</h3>
@@ -17,7 +24,7 @@ export function TermsContent() {
 
         <section>
           <h3 className="font-semibold text-base">2. License</h3>
-          <p>We grant you a personal, non-transferable, non-exclusive, revocable license to use the App for personal, non-commercial purposes, in accordance with these Terms and the rules of the platform from which the App was downloaded (e.g., Apple App Store).</p>
+          <p>We grant you a personal, non-transferable, non-exclusive, revocable license to use the App for personal, non-commercial purposes, in accordance with these Terms and the rules of the store from which the App was downloaded (Apple App Store or Google Play).</p>
         </section>
 
         <section>
@@ -31,24 +38,43 @@ export function TermsContent() {
         </section>
 
         <section>
-          <h3 className="font-semibold text-base">5. Subscriptions, Payments and Merchant of Record</h3>
-          <p>
-            <strong>Our order process is conducted by our online reseller Paddle.com. Paddle.com is the Merchant of Record for all our orders. Paddle provides all customer service inquiries and handles returns.</strong>
-          </p>
+          <h3 className="font-semibold text-base">5. Subscriptions and Payments</h3>
+          <p>Premium is a paid subscription. Who handles the payment depends on where you subscribe:</p>
           <ul className="list-disc pl-5 space-y-1">
-            <li>Premium plans: <strong>€9.99/month</strong> or <strong>€95.99/year</strong>.</li>
-            <li>Subscriptions <strong>renew automatically</strong> at the end of each period unless cancelled before renewal.</li>
-            <li>You can cancel at any time in account settings.</li>
-            <li>Payment, billing, tax and refund mechanics for web purchases are governed by the <a href="https://www.paddle.com/legal/checkout-buyer-terms" target="_blank" rel="noopener noreferrer" className="text-primary underline">Paddle Buyer Terms</a> and the <a href="https://www.paddle.com/legal/refund-policy" target="_blank" rel="noopener noreferrer" className="text-primary underline">Paddle Refund Policy</a>.</li>
-            <li>Free trials, if offered, automatically convert to a paid subscription at the end of the trial unless cancelled before.</li>
+            <li><strong>In the iPhone and iPad app:</strong> payment is processed by Apple, through the App Store, and charged to your Apple Account when you confirm the purchase.</li>
+            <li><strong>In the Android app:</strong> payment is processed by Google, through Google Play, and charged to your Google Play account when you confirm the purchase.</li>
+            <li>
+              <strong>On our website (gkperformancehub.com):</strong> our order process is conducted by our online reseller Paddle.com. Paddle.com is the Merchant of Record for all our website orders. Paddle provides all customer service inquiries and handles returns.
+              {onWebsite && (
+                <> These orders follow the <a href="https://www.paddle.com/legal/checkout-buyer-terms" {...external}>Paddle Buyer Terms</a> and the <a href="https://www.paddle.com/legal/refund-policy" {...external}>Paddle Refund Policy</a>.</>
+              )}
+            </li>
           </ul>
+          <p>In every case:</p>
+          <ul className="list-disc pl-5 space-y-1">
+            <li>The price in Portugal is <strong>€9.99/month</strong> or <strong>€95.99/year</strong>. It may be different in other countries. The price that applies is always the one shown before you confirm the purchase.</li>
+            <li>Subscriptions <strong>renew automatically</strong> at the end of each period unless cancelled at least 24 hours before renewal.</li>
+            <li>After you cancel, you keep access until the end of the period already paid for.</li>
+            <li>New accounts get a free period of Premium access (currently 3 days), with no card required. It ends on its own and <strong>does not turn into a paid subscription</strong>.</li>
+          </ul>
+          <p>How to cancel:</p>
+          <ul className="list-disc pl-5 space-y-1">
+            <li><strong>App Store:</strong> in the iPhone Settings, tap your name and then Subscriptions.</li>
+            <li><strong>Google Play:</strong> in the Google Play app, tap your profile photo › Payments &amp; subscriptions › Subscriptions.</li>
+            <li><strong>Website:</strong> in your Profile, under “Manage subscription”.</li>
+          </ul>
+          <p>Deleting your account cancels a website subscription, but it <strong>does not cancel</strong> a subscription bought in the App Store or Google Play. You must cancel that one in the store.</p>
         </section>
 
         <section>
           <h3 className="font-semibold text-base">6. Refunds</h3>
-          <p>
-            We offer a <strong>30-day money-back guarantee</strong> for web purchases. Refunds are processed by Paddle. To request a refund, visit <a href="https://paddle.net" target="_blank" rel="noopener noreferrer" className="text-primary underline">paddle.net</a> or contact us at gkperformancehub.pt@gmail.com. Purchases made through the Apple App Store or Google Play follow those stores' refund policies. See our full <a href="/refund" className="text-primary underline">Refund Policy</a>.
-          </p>
+          <p>Ask for the refund from whoever charged you:</p>
+          <ul className="list-disc pl-5 space-y-1">
+            <li><strong>App Store:</strong> ask Apple at <a href="https://reportaproblem.apple.com" {...external}>reportaproblem.apple.com</a>. Apple decides, under its own policies.</li>
+            <li><strong>Google Play:</strong> ask Google at <a href="https://play.google.com" {...external}>play.google.com</a>, in your order history, preferably within 48 hours of the purchase. After that, write to us at gkperformancehub.pt@gmail.com.</li>
+            <li><strong>Website:</strong> you have a <strong>30-day money-back guarantee</strong>. Refunds are processed by Paddle: ask at {onWebsite ? <a href="https://paddle.net" {...external}>paddle.net</a> : "paddle.net"} or write to us at gkperformancehub.pt@gmail.com.</li>
+          </ul>
+          <p>See our full <a href="/refund" className={link}>Refund Policy</a>.</p>
         </section>
 
         <section>
@@ -105,6 +131,7 @@ export function TermsContent() {
   return (
     <div className="max-w-none text-sm text-foreground/90 space-y-4 leading-relaxed">
       <h2 className="font-display text-xl">Termos de Utilização (EULA)</h2>
+      <p className="text-xs text-muted-foreground">Última atualização: 30 de dezembro de 2026</p>
 
       <section>
         <h3 className="font-semibold text-base">1. Vendedor e Aceitação</h3>
@@ -115,7 +142,7 @@ export function TermsContent() {
 
       <section>
         <h3 className="font-semibold text-base">2. Licença</h3>
-        <p>Concedemos-lhe uma licença pessoal, intransmissível, não exclusiva e revogável para utilizar a Aplicação para fins pessoais e não comerciais, em conformidade com estes Termos e com as regras da plataforma onde descarregou a Aplicação (ex.: Apple App Store).</p>
+        <p>Concedemos-lhe uma licença pessoal, intransmissível, não exclusiva e revogável para utilizar a Aplicação para fins pessoais e não comerciais, em conformidade com estes Termos e com as regras da loja onde descarregou a Aplicação (Apple App Store ou Google Play).</p>
       </section>
 
       <section>
@@ -129,24 +156,43 @@ export function TermsContent() {
       </section>
 
       <section>
-        <h3 className="font-semibold text-base">5. Subscrições, Pagamentos e Comerciante Registado</h3>
-        <p>
-          <strong>O nosso processo de encomenda é conduzido pelo nosso revendedor online Paddle.com. A Paddle.com é o Comerciante Registado (Merchant of Record) para todas as nossas encomendas. A Paddle gere todas as questões de apoio ao cliente relativas a pagamentos e processa os reembolsos.</strong>
-        </p>
+        <h3 className="font-semibold text-base">5. Subscrições e Pagamentos</h3>
+        <p>O Premium é uma subscrição paga. Quem trata do pagamento depende do sítio onde subscreve:</p>
         <ul className="list-disc pl-5 space-y-1">
-          <li>Planos Premium: <strong>9,99€/mês</strong> ou <strong>95,99€/ano</strong>.</li>
-          <li>As subscrições <strong>renovam-se automaticamente</strong> no final de cada período, salvo cancelamento antes da renovação.</li>
-          <li>Pode cancelar a qualquer momento nas definições da conta.</li>
-          <li>Os termos de pagamento, faturação, impostos e reembolsos para compras web são regidos pelos <a href="https://www.paddle.com/legal/checkout-buyer-terms" target="_blank" rel="noopener noreferrer" className="text-primary underline">Termos de Comprador da Paddle</a> e pela <a href="https://www.paddle.com/legal/refund-policy" target="_blank" rel="noopener noreferrer" className="text-primary underline">Política de Reembolso da Paddle</a>.</li>
-          <li>Períodos de avaliação gratuita, quando oferecidos, convertem-se automaticamente numa subscrição paga no final do período, salvo cancelamento prévio.</li>
+          <li><strong>Na aplicação para iPhone e iPad:</strong> o pagamento é processado pela Apple, através da App Store, e cobrado na sua conta Apple quando confirma a compra.</li>
+          <li><strong>Na aplicação para Android:</strong> o pagamento é processado pela Google, através do Google Play, e cobrado na sua conta Google Play quando confirma a compra.</li>
+          <li>
+            <strong>No nosso site (gkperformancehub.com):</strong> o nosso processo de encomenda é conduzido pelo nosso revendedor online Paddle.com. A Paddle.com é o Comerciante Registado (Merchant of Record) de todas as encomendas feitas no site, responde às questões sobre o pagamento e trata das devoluções.
+            {onWebsite && (
+              <> A estas encomendas aplicam-se os <a href="https://www.paddle.com/legal/checkout-buyer-terms" {...external}>Termos de Comprador da Paddle</a> e a <a href="https://www.paddle.com/legal/refund-policy" {...external}>Política de Reembolso da Paddle</a>.</>
+            )}
+          </li>
         </ul>
+        <p>Em todos os casos:</p>
+        <ul className="list-disc pl-5 space-y-1">
+          <li>O preço em Portugal é de <strong>9,99€/mês</strong> ou <strong>95,99€/ano</strong>. Noutros países pode ser diferente. O preço que conta é sempre o que aparece antes de confirmar a compra.</li>
+          <li>As subscrições <strong>renovam-se automaticamente</strong> no final de cada período, salvo cancelamento até 24 horas antes da renovação.</li>
+          <li>Depois de cancelar, mantém o acesso até ao fim do período já pago.</li>
+          <li>As contas novas têm um período gratuito de acesso Premium (atualmente 3 dias), sem indicar cartão. Esse período termina sozinho e <strong>não se transforma numa subscrição paga</strong>.</li>
+        </ul>
+        <p>Como cancelar:</p>
+        <ul className="list-disc pl-5 space-y-1">
+          <li><strong>App Store:</strong> nas Definições do iPhone, toque no seu nome e depois em Subscrições.</li>
+          <li><strong>Google Play:</strong> na app Google Play, toque na sua foto de perfil › Pagamentos e subscrições › Subscrições.</li>
+          <li><strong>Site:</strong> no seu Perfil, em “Gerir subscrição”.</li>
+        </ul>
+        <p>Eliminar a conta cancela uma subscrição feita no site, mas <strong>não cancela</strong> uma subscrição feita na App Store ou no Google Play. Essa tem de ser cancelada na loja.</p>
       </section>
 
       <section>
         <h3 className="font-semibold text-base">6. Reembolsos</h3>
-        <p>
-          Oferecemos uma <strong>garantia de reembolso de 30 dias</strong> para compras web. Os reembolsos são processados pela Paddle. Para solicitar um reembolso, visite <a href="https://paddle.net" target="_blank" rel="noopener noreferrer" className="text-primary underline">paddle.net</a> ou contacte-nos em gkperformancehub.pt@gmail.com. Compras feitas através da Apple App Store ou Google Play seguem as políticas de reembolso dessas lojas. Veja a nossa <a href="/refund" className="text-primary underline">Política de Reembolso</a> completa.
-        </p>
+        <p>O reembolso pede-se a quem fez a cobrança:</p>
+        <ul className="list-disc pl-5 space-y-1">
+          <li><strong>App Store:</strong> peça-o à Apple em <a href="https://reportaproblem.apple.com" {...external}>reportaproblem.apple.com</a>. É a Apple que decide, segundo as suas próprias regras.</li>
+          <li><strong>Google Play:</strong> peça-o à Google em <a href="https://play.google.com" {...external}>play.google.com</a>, no histórico de encomendas, de preferência nas 48 horas seguintes à compra. Depois desse prazo, escreva-nos para gkperformancehub.pt@gmail.com.</li>
+          <li><strong>Site:</strong> tem uma <strong>garantia de reembolso de 30 dias</strong>. Os reembolsos são processados pela Paddle: peça-o em {onWebsite ? <a href="https://paddle.net" {...external}>paddle.net</a> : "paddle.net"} ou escreva-nos para gkperformancehub.pt@gmail.com.</li>
+        </ul>
+        <p>Veja a nossa <a href="/refund" className={link}>Política de Reembolso</a> completa.</p>
       </section>
 
       <section>
